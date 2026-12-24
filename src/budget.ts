@@ -23,15 +23,27 @@ export interface Decision {
   short: bigint;
 }
 
-/** One share-wei of slack covers the wrapper's own rounding (previewRedeem floors). */
-export function decide(held: bigint, principal: bigint, billAssets: bigint, fee: bigint, rate: bigint): Decision {
-  if (rate <= 0n || principal < 0n || billAssets <= 0n || fee < 0n || held < 0n) throw new Error("bad amounts");
+/** Shares to ask for so the payee is never short. One share-wei of slack covers the wrapper's own rounding. */
+export const billShares = (assets: bigint, rate: bigint) => sharesFor(assets, rate) + 1n;
+
+/** The rule, for a bill already stated in shares, as a payment request does. */
+export function decideShares(held: bigint, principal: bigint, bill: bigint, fee: bigint, rate: bigint): Decision {
+  if (rate <= 0n || principal < 0n || bill <= 0n || fee < 0n || held < 0n) throw new Error("bad amounts");
   const keep = sharesFor(principal, rate) + 1n;
   const spare = held > keep ? held - keep : 0n;
-  const bill = sharesFor(billAssets, rate) + 1n;
   const need = bill + fee;
   return { ok: need <= spare, keep, spare, bill, fee, short: need > spare ? need - spare : 0n };
 }
+export function decide(held: bigint, principal: bigint, billAssets: bigint, fee: bigint, rate: bigint): Decision {
+  if (rate <= 0n || billAssets <= 0n) throw new Error("bad amounts");
+  return decideShares(held, principal, billShares(billAssets, rate), fee, rate);
+}
+
+/**
+ * Deposit sizes on offer, in whole ppUSDT. 0xbow's docs ask apps to deposit standard share amounts: a round USDT amount
+ * buys a share count that records the day's rate, and so stands out in the pool.
+ */
+export const SIZES = [10, 100, 1000, 5000, 10000] as const;
 
 export interface RatePoint { t: number; rate: bigint }
 

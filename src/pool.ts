@@ -8,7 +8,7 @@ import { bsc } from "viem/chains";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { DEFAULT_CIRCUIT_MANIFEST, MerkleService, PoolSessionBuilder, PoseidonHashService, ViemRPCInteractor } from "@0xbow/privacy-pools-v2-sdk";
-import { SimChain, type SimReceipt } from "./simchain.ts";
+import { SimChain, type SimReceipt, type StateOverrides } from "./simchain.ts";
 import { decide, type Decision, type PublicDeposit, type RatePoint } from "./budget.ts";
 
 /** Privacy Pools v2 production deployment on BNB Chain (docs.privacypools.com/deployments/bnb). */
@@ -19,6 +19,9 @@ export const ADDR = {
   zap: "0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766", ppUSDT: "0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2",
   usdt: "0x55d398326f99059fF775485246999027B3197955",
 } as const satisfies Record<string, Address>;
+/** The same wrapper as the SDK's yield session wants it. */
+export const YIELD = { ppRouter: ADDR.router, zap: ADDR.zap, ppUSDC: ADDR.ppUSDT, ppUSDCDecimals: 18, underlying: ADDR.usdt, underlyingDecimals: 18, underlyingSymbol: "USDT" };
+export const DEPLOYMENT = { poolAddress: ADDR.pool, entrypointAddress: ADDR.entrypoint, keystoreAddress: ADDR.keystore, aspRegistryAddress: ADDR.aspRegistry };
 export const ASP_URL = "https://api-v2.0xbow.io";
 export const RELAYER_URL = "https://relayer-v2-prod-149184580131.us-east1.run.app";
 /** The production relayer's own address and its ppUSDT transfer fee on 24 December 2026, used when it cannot be asked. */
@@ -55,7 +58,34 @@ const loadFromWeb: LoadFile = async (_cid, url) => {
 };
 const sha256 = async (b: Uint8Array) => toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)));
 
-const getJson = async (url: string, init?: RequestInit) => {
+type Kind = "wasm" | "provingKey" | "verificationKey";
+/** Circuit files, each checked against the SDK's own checksum and fetched once. */
+export class Circuits {
+  private files = new Map<string, Promise<Uint8Array>>();
+  constructor(private readonly load: LoadFile = loadFromWeb) {}
+  get(name: string, kind: Kind): Promise<Uint8Array> {
+    const entry = MANIFEST[name];
+    if (!entry) throw new Error(`Unknown circuit ${name}`);
+    let p = this.files.get(entry[kind]);
+    if (!p) {
+      p = this.load(entry[kind], circuitUrl(entry[kind])!).then(async (bytes) => {
+        if ((await sha256(bytes)) !== entry[`${kind}Sha256`]) throw new Error(`${name} ${kind} does not match the SDK's checksum`);
+        return bytes;
+      });
+      this.files.set(entry[kind], p);
+      p.catch(() => this.files.delete(entry[kind]));
+    }
+    return p;
+  }
+  /** Start downloads early. */
+  preload(...names: string[]) {
+    return Promise.all(names.flatMap((n) => (["wasm", "provingKey", "verificationKey"] as const).map((k) => this.get(n, k))));
+  }
+  /** The shape the SDK wants. */
+  get sdk() { return { getWasm: (n: string) => this.get(n, "wasm"), getProvingKey: (n: string) => this.get(n, "provingKey"), getVerificationKey: (n: string) => this.get(n, "verificationKey") }; }
+}
+
+export const getJson = async (url: string, init?: RequestInit) => {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
   return r.json();
@@ -66,8 +96,20 @@ export interface PublicData {
   block: bigint; time: number; leaves: Hex[]; keystoreLeaves: Hex[]; approved: Hex[];
   rates: RatePoint[]; deposits: PublicDeposit[]; relayer: Address; relayFee: bigint; relayFeeLive: boolean;
 }
+const scope = `entrypoint=${ADDR.entrypoint}`;
+/** The pool's and the keystore's trees as 0xbow's service serves them, so no wallet has to rebuild them from three months of logs. */
+export async function readTrees() {
+  const snap = await getJson(`${ASP_URL}/56/public/event-snapshot/payload?${scope}`);
+  const ordered = (rows: any[]): Hex[] => {
+    const s = [...rows].sort((a, b) => Number(a.leafIndex) - Number(b.leafIndex));
+    s.forEach((r, i) => { if (Number(r.leafIndex) !== i) throw new Error("0xbow's snapshot is missing a tree leaf"); });
+    return s.map((r) => toHex(BigInt(r.leaf)));
+  };
+  return { block: BigInt(snap.snapshotBlockNumber), time: Math.floor(Date.parse(snap.generatedAt) / 1000), leaves: ordered(snap.leaves), keystoreLeaves: ordered(snap.keystoreLeaves),
+    /** Commitments of deposits that left through the public exit. */
+    exited: new Set<string>(snap.ragequits.map((r: any) => String(r.commitment))) };
+}
 export async function readPublicData(): Promise<PublicData> {
-  const scope = `entrypoint=${ADDR.entrypoint}`;
   const feed = async (path: string, rows: string) => {
     const all: any[] = [];
     for (let since = "", i = 0; i < 50; i++) {
@@ -78,25 +120,19 @@ export async function readPublicData(): Promise<PublicData> {
     }
     throw new Error("rate feed did not end");
   };
-  const [snap, asp, rates, facts, quote] = await Promise.all([
-    getJson(`${ASP_URL}/56/public/event-snapshot/payload?${scope}`),
+  const [trees, asp, rates, facts, quote] = await Promise.all([
+    readTrees(),
     getJson(`${ASP_URL}/association-set/leaves?chainId=56&${scope}`),
     feed(`ppusdc-rate-history?asset=${ADDR.ppUSDT.toLowerCase()}`, "snapshots"),
     feed("yield-deposits", "deposits"),
     getJson(`${RELAYER_URL}/v1/quote/evm/56/transfer`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ asset: ADDR.ppUSDT, amount: "20000000000000000000", commit: false }) }).catch(() => undefined),
   ]);
-  const ordered = (rows: any[]): Hex[] => {
-    const s = [...rows].sort((a, b) => Number(a.leafIndex) - Number(b.leafIndex));
-    s.forEach((r, i) => { if (Number(r.leafIndex) !== i) throw new Error("0xbow's snapshot is missing a tree leaf"); });
-    return s.map((r) => toHex(BigInt(r.leaf)));
-  };
   const live = quote && /^0x[0-9a-fA-F]{40}$/.test(quote.processor) && /^\d+$/.test(quote.feeAmount);
   return {
-    block: BigInt(snap.snapshotBlockNumber), time: Math.floor(Date.parse(snap.generatedAt) / 1000),
-    leaves: ordered(snap.leaves), keystoreLeaves: ordered(snap.keystoreLeaves), approved: asp.leaves.map((l: string) => toHex(BigInt(l))),
+    block: trees.block, time: trees.time, leaves: trees.leaves, keystoreLeaves: trees.keystoreLeaves, approved: asp.leaves.map((l: string) => toHex(BigInt(l))),
     rates: rates.map((r) => ({ t: Date.parse(r.observationTimestamp) / 1000, rate: BigInt(r.exchangeRate) })).sort((a, b) => a.t - b.t),
-    deposits: facts.filter((d) => d.asset?.toLowerCase() === ADDR.ppUSDT.toLowerCase() && d.grossUnderlying && d.noteShares)
+    deposits: facts.filter((d) => d.asset?.toLowerCase() === ADDR.ppUSDT.toLowerCase() && d.grossUnderlying && d.noteShares && !trees.exited.has(String(d.outputCommitment)))
       .map((d) => ({ assets: BigInt(d.grossUnderlying), shares: BigInt(d.noteShares) })),
     relayer: live ? quote.processor : RELAYER_FALLBACK.address, relayFee: live ? BigInt(quote.feeAmount) : RELAYER_FALLBACK.fee, relayFeeLive: Boolean(live),
   };
@@ -104,6 +140,19 @@ export async function readPublicData(): Promise<PublicData> {
 
 const mapSlot = (key: Hex, slot: bigint | Hex, type: "address" | "bytes32") =>
   keccak256(encodeAbiParameters([{ type }, { type: typeof slot === "bigint" ? "uint256" : "bytes32" }] as any, [key, slot] as any));
+
+/** The simulated chain's only differences from mainnet: gas money and test USDT for our throwaway keys, and the approval role for the stand-in screening service. */
+export function startingState(relayer: Address, usdt: Record<Address, bigint>): StateOverrides {
+  const money = { balance: toHex(10n ** 18n) };
+  return {
+    ...Object.fromEntries(Object.keys(usdt).map((who) => [who, money])), [relayer]: money, [SANDBOX_ASP]: money,
+    [ADDR.usdt]: { stateDiff: Object.fromEntries(Object.entries(usdt).map(([who, n]) => [mapSlot(who as Address, 1n, "address"), toHex(n, { size: 32 })])) },
+    [ADDR.accessRouter]: { stateDiff: { [mapSlot(SANDBOX_ASP, mapSlot(POSTMAN, 0n, "bytes32"), "address")]: toHex(1n, { size: 32 }) } },
+  };
+}
+/** Publish an approval root the way 0xbow's screening service does. Works only on the simulated chain. */
+export const publishRoot = (chain: SimChain, root: Hex) =>
+  chain.send({ from: SANDBOX_ASP.toLowerCase() as Address, to: ADDR.aspRegistry, data: encodeFunctionData({ abi: ABI, functionName: "updateASPRoot", args: [BigInt(root), toHex("simulated")] }), value: 0n });
 
 export interface Person { address: Address; session: any }
 export interface Payment { receipt: SimReceipt; billShares: bigint; feeShares: bigint; changeShares: bigint; decision: Decision; provingMs: number }
@@ -120,19 +169,14 @@ export class Round {
   private labels: Hex[];
   private root?: Hex;
   private people = new Map<Address, Person>();
-  private files = new Map<string, Promise<Uint8Array>>();
+  readonly circuits: Circuits;
   private merkle: any;
   private hasher: any;
 
-  constructor(readonly data: PublicData, readonly funds: bigint, private readonly load: LoadFile = loadFromWeb) {
+  constructor(readonly data: PublicData, readonly funds: bigint, load?: LoadFile) {
+    this.circuits = new Circuits(load);
     this.labels = [...data.approved];
-    const money = { balance: toHex(10n ** 18n) };
-    this.chain = new SimChain({ block: data.block, time: data.time }, {
-      [this.saver.address]: money, [this.payee.address]: money, [data.relayer]: money, [SANDBOX_ASP]: money,
-      // Test USDT for the throwaway saver, and the postman role for the stand-in screening service. Nothing else is altered.
-      [ADDR.usdt]: { stateDiff: { [mapSlot(this.saver.address, 1n, "address")]: toHex(funds, { size: 32 }) } },
-      [ADDR.accessRouter]: { stateDiff: { [mapSlot(SANDBOX_ASP, mapSlot(POSTMAN, 0n, "bytes32"), "address")]: toHex(1n, { size: 32 }) } },
-    });
+    this.chain = new SimChain({ block: data.block, time: data.time }, startingState(data.relayer, { [this.saver.address]: funds, [this.payee.address]: 0n }));
   }
 
   async read(to: Address, functionName: any, args: any[] = [], ahead = 0): Promise<any> {
@@ -158,25 +202,6 @@ export class Round {
     if (!role || balance !== this.funds) throw new Error("The node ignored the simulation's starting balances");
   }
 
-  private artifact(name: string, kind: "wasm" | "provingKey" | "verificationKey") {
-    const entry = MANIFEST[name];
-    if (!entry) throw new Error(`Unknown circuit ${name}`);
-    let p = this.files.get(entry[kind]);
-    if (!p) {
-      p = this.load(entry[kind], circuitUrl(entry[kind])!).then(async (bytes) => {
-        if ((await sha256(bytes)) !== entry[`${kind}Sha256`]) throw new Error(`${name} ${kind} does not match the SDK's checksum`);
-        return bytes;
-      });
-      this.files.set(entry[kind], p);
-      p.catch(() => this.files.delete(entry[kind]));
-    }
-    return p;
-  }
-  /** Start downloads early. */
-  preload(...names: string[]) {
-    return Promise.all(names.flatMap((n) => (["wasm", "provingKey", "verificationKey"] as const).map((k) => this.artifact(n, k))));
-  }
-
   async person(account: typeof this.saver): Promise<Person> {
     const known = this.people.get(account.address);
     if (known) return known;
@@ -196,15 +221,15 @@ export class Round {
       chainId: 56, rpcUrl: "http://simulated.invalid", ownerAddress: account.address,
       protocolKeys: { privateNullifyingKey: secret(), privateRevocableKey: secret(), viewingPrivateKey: toHex(viewing), revocableKeyIndex: "0x0", viewingPublicKey: toHex(x25519.getPublicKey(viewing)) },
       relayers: [{ url: RELAYER_URL, name: "0xbow", chainId: 56, chainType: "evm", status: "active", address: this.data.relayer, processorAddress: this.data.relayer }],
-      deployment: { poolAddress: ADDR.pool, entrypointAddress: ADDR.entrypoint, keystoreAddress: ADDR.keystore, aspRegistryAddress: ADDR.aspRegistry },
+      deployment: DEPLOYMENT,
       walletInteractor: { type: "viem", walletClient: createWalletClient({ account, chain: bsc, transport: this.chain.transport }) },
       deploymentBlock: toHex(this.data.block + 1n),
       stateLeafCacheSeed: { toBlock: this.data.block, leaves: this.data.leaves }, keystoreLeafCacheSeed: { toBlock: this.data.block, leaves: this.data.keystoreLeaves },
     } as never) as any)
       .withRpcInteractor(new ViemRPCInteractor({ publicClient, minFromBlock: this.data.block + 1n } as never))
       .withAspDataProvider(provider)
-      .withCircuitArtifacts({ getWasm: (n: string) => this.artifact(n, "wasm"), getProvingKey: (n: string) => this.artifact(n, "provingKey"), getVerificationKey: (n: string) => this.artifact(n, "verificationKey") })
-      .withYieldDeployment({ ppRouter: ADDR.router, zap: ADDR.zap, ppUSDC: ADDR.ppUSDT, ppUSDCDecimals: 18, underlying: ADDR.usdt, underlyingDecimals: 18, underlyingSymbol: "USDT" })
+      .withCircuitArtifacts(this.circuits.sdk)
+      .withYieldDeployment(YIELD)
       .create();
     const p = { address: account.address, session };
     this.people.set(account.address, p);
@@ -217,22 +242,21 @@ export class Round {
     return this.chain.receipts.find((r) => r.hash === hash)!;
   }
 
-  /** Register keys and put `budget` USDT into the pool as interest-earning ppUSDT, through 0xbow's PPRouter. */
-  async save(budget: bigint) {
+  /** Register keys and put `shares` ppUSDT into the pool, bought with USDT through 0xbow's PPRouter. */
+  async save(shares: bigint) {
     const me = await this.person(this.saver);
     await me.session.registerKeystore();
-    const sized = await me.session.yield.deposit.sizeSharesForBudget(budget);
     const before = await this.usdt(me.address);
     const t = performance.now();
-    const prep = await me.session.yield.deposit.prepareYieldDeposit({ value: sized.shares, maxUnderlyingIn: budget });
+    const prep = await me.session.yield.deposit.prepareYieldDeposit({ value: shares });
     const provingMs = performance.now() - t;
     for (const tx of prep.approvalTxs) await this.submit(this.saver, tx);
     const receipt = await this.submit(this.saver, prep.depositTx);
     this.deposited = before - (await this.usdt(me.address));
     // The brim: what went in, less the few wei the wrapper rounds away on day one.
-    const now = await this.valueOf(sized.shares);
+    const now = await this.valueOf(shares);
     this.principal = now < this.deposited ? now : this.deposited;
-    this.note = { commitment: prep.pendingNote.commitment, label: prep.pendingNote.label, shares: BigInt(sized.shares) };
+    this.note = { commitment: prep.pendingNote.commitment, label: prep.pendingNote.label, shares };
     return { receipt, provingMs };
   }
 
@@ -240,8 +264,7 @@ export class Round {
   async screen() {
     this.labels.push(this.hasher.hash([this.note!.label])); // the list holds label hashes
     this.root = await this.merkle.computeRoot(this.labels);
-    const data = encodeFunctionData({ abi: ABI, functionName: "updateASPRoot", args: [BigInt(this.root!), toHex("simulated")] });
-    const receipt = await this.chain.send({ from: SANDBOX_ASP.toLowerCase() as Address, to: ADDR.aspRegistry, data, value: 0n });
+    const receipt = await publishRoot(this.chain, this.root!);
     const me = await this.person(this.saver);
     await me.session.discoverNotes({ fromBlock: this.from });
     return receipt;

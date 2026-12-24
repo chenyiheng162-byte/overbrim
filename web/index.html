@@ -17,12 +17,12 @@
 
   <section class="try" aria-label="Try it">
     <form id="form">
-      <label>Savings, USDT <input id="savings" inputmode="decimal" value="5000" autocomplete="off"></label>
+      <label>Savings <select id="savings"></select></label>
       <label>Monthly bill, USDT <input id="bill" inputmode="decimal" value="5" autocomplete="off"></label>
       <button id="run" type="submit">Run it, no wallet</button>
     </form>
     <p id="estimate" aria-live="polite">Reading the current rate…</p>
-    <p class="real"><b>A simulation of real contracts.</b> A public node runs 0xbow's official mainnet contracts on BNB Chain's current state, with test money. The proofs are made in this tab (about a 45 MB download). Nothing is broadcast.</p>
+    <p class="real"><b>This part is a simulation of real contracts.</b> A public node runs 0xbow's official mainnet contracts on BNB Chain's current state, with test money. The proofs are made in this tab (about a 45 MB download). Nothing is broadcast. Ready for real money? <a href="#wallet">Use your own wallet</a>.</p>
   </section>
 
   <section class="stage" aria-label="The round">
@@ -45,6 +45,26 @@
     </div>
   </section>
 
+  <section id="wallet" class="try">
+    <h2>Use it with your own wallet</h2>
+    <p><b>Real money on BNB Chain mainnet, through 0xbow's own screening and relayer.</b> We have tested this part only on a simulated chain and have never moved real money with it. Start with the smallest size, about 10 USDT, and a wallet you use for nothing else in Privacy Pools.</p>
+    <button id="w-connect" type="button">Connect a wallet</button>
+    <p id="w-now" role="status"></p>
+    <div id="w-panel" hidden>
+      <p id="w-who"></p>
+      <ul id="w-list"></ul>
+      <p><button id="w-refresh" class="small quiet" type="button">Refresh</button></p>
+      <div class="cards">
+        <div><h3>Save</h3><label>Size <select id="w-size"></select></label><button id="w-save" class="small" type="button">Save with USDT</button>
+          <p class="real">Sizes are standard share amounts, as 0xbow asks apps to use. The deposit's address and amount are public. You can always take all of it out, and that is public too.</p></div>
+        <div><h3>Pay a bill</h3><label class="wide">The payee's request <textarea id="w-bill" rows="3" spellcheck="false" placeholder="Paste the text the payee sent you"></textarea></label><button id="w-check" class="small" type="button">Check the bill</button> <button id="w-pay" class="small" type="button" hidden>Pay it privately</button></div>
+        <div><h3>Get paid</h3><label>Amount, USDT <input id="w-amount" inputmode="decimal" value="5" autocomplete="off"></label><button id="w-ask" class="small" type="button">Write a request</button>
+          <div id="w-made" hidden><label class="wide">Your request <textarea id="w-request" rows="3" readonly></textarea></label><button id="w-copy" class="small" type="button">Copy</button> <button id="w-backup" class="small" type="button">Save backup</button></div>
+          <label class="wide real">Restore a backup <input id="w-restore" type="file" accept="application/json"></label></div>
+      </div>
+    </div>
+  </section>
+
   <section class="why">
     <h2>Why not just withdraw the interest?</h2>
     <p>Because it gives you away. Deposits are public and the exchange rate is public, so anyone can work out what each deposit has earned, and compare it with the amount you withdraw.</p>
@@ -53,12 +73,12 @@
   </section>
 
   <section>
-    <h2>What is real here, and what is not</h2>
+    <h2>What is real in the simulation, and what is not</h2>
     <dl>
       <dt>Real</dt><dd>The Privacy Pools v2, ppUSDT and Aave v3 contracts deployed on BNB Chain mainnet, at the current block. The pool tree and approval list from 0xbow's service, checked against the chain. The SDK, the proofs, and the relayer's fee quote.</dd>
       <dt>Simulated</dt><dd>The money, the passing of time, and every transaction. They exist only in this tab. Aave's rate stays where it is today; in reality it moves.</dd>
       <dt>Stood in for</dt><dd>0xbow's screening of this one deposit, and the relayer sending the payment. We do not submit simulated deposits to either.</dd>
-      <dt>Not built</dt><dd>Paying with a real wallet. The rule is kept by this app, not by a contract, so another wallet holding the same keys could spend the savings.</dd>
+      <dt>Who keeps the rule</dt><dd>This app, not a contract. Another app holding the same keys could spend the savings.</dd>
     </dl>
   </section>
   <footer><span id="links"></span> Unofficial, not affiliated with 0xbow. AI-assisted build. Not financial advice.</footer>

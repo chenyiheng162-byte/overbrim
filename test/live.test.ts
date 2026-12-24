@@ -8,7 +8,7 @@ import { story, TooSlow, type Step } from "../src/story.ts";
 import { diskCache } from "../scripts/cache.ts";
 
 test("a full round on the official contracts, then forgeries of its payment", { timeout: 900_000 }, async () => {
-  const round = new Round(await readPublicData(), parseUnits("5000", 18), diskCache);
+  const round = new Round(await readPublicData(), parseUnits("10000", 18), diskCache);
   const steps: Step[] = [];
   for await (const s of story(round, parseUnits("5000", 18), parseUnits("5", 18), () => {})) steps.push(s);
   assert.equal(steps.length, 5);
@@ -37,6 +37,6 @@ test("a full round on the official contracts, then forgeries of its payment", { 
   console.log(`${forged} forged payments rejected`);
 });
 test("savings too small for the bill are reported, not waited for", { timeout: 600_000 }, async () => {
-  const round = new Round(await readPublicData(), parseUnits("20", 18), diskCache);
+  const round = new Round(await readPublicData(), parseUnits("40", 18), diskCache);
   await assert.rejects(async () => { for await (const _ of story(round, parseUnits("20", 18), parseUnits("50", 18), () => {})); }, TooSlow);
 });

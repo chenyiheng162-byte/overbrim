@@ -8,9 +8,11 @@
     "build": "vite build web",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/unit.test.ts",
-    "test:live": "node --import tsx --test --test-force-exit test/live.test.ts",
+    "test:live": "node --import tsx --test --test-force-exit --test-concurrency=1 test/live.test.ts test/wallet.test.ts",
     "round": "tsx scripts/round.ts",
     "page-check": "tsx scripts/page-check.ts",
+    "wallet-check": "tsx scripts/wallet-check.ts",
+    "connect-check": "tsx scripts/connect-check.ts",
     "record": "tsx scripts/record.ts"
   },
   "dependencies": {

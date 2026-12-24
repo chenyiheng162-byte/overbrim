@@ -45,7 +45,7 @@ try {
   await hold("Overbrim keeps the reserve in Privacy Pools v2, earning on Aave, and pays bills only from the interest.", 6);
   await hold("No wallet needed. This simulates 0xbow's real mainnet contracts. Test money, nothing broadcast.", 6);
   await page.click("#run"); await page.locator(".stage").evaluate((n) => scrollTo({ top: n.getBoundingClientRect().top + scrollY - 20 }));
-  await wait('li[data-step="save"]', "Saving 5,000 USDT. The deposit proof is made in this tab.");
+  await wait('li[data-step="save"]', "Saving 5,000 ppUSDT, a standard size. The deposit proof is made in this tab.");
   await hold("Saved. The deposit itself is public: address and amount.", 5);
   await wait('li[data-step="early"]', "Now try to pay a 5 USDT bill straight away.");
   await show('li[data-step="early"]'); await hold("Refused. There is no interest yet, so it would come out of the savings.", 6);
@@ -58,6 +58,7 @@ try {
   await show('li[data-step="cash"]'); await hold("The payee has plain USDT. That withdrawal is public, but it does not name the saver.", 6);
   release(); await page.waitForSelector("body[data-done=live]", { timeout: 60_000 });
   await show(".why"); await hold("Why not withdraw the interest? Because its amount points at one deposit, nearly every time.", 7);
-  await hold("Limits: no real-wallet mode yet, and the rule is kept by the app, not by a contract.", 6);
+  await show("#wallet"); await hold("The same page works with your own wallet, through 0xbow's screening and relayer.", 6);
+  await hold("Tested on a simulated chain only. We have not moved real money. The app keeps the rule, not a contract.", 7);
   await hold("Overbrim. Built on the Privacy Pools v2 SDK. AI-assisted hackathon build.", 4);
 } finally { enc.stdin.end(); await new Promise((r) => enc.on("close", r)); await browser.close(); site.close(); console.log(`${(frames / 5).toFixed(0)} s of video`); }

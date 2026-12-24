@@ -1,5 +1,5 @@
 // The whole round from the command line, against BNB Chain's current state. Broadcasts nothing.
-//   npm run round -- 5000 5              savings, bill (USDT)
+//   npm run round -- 5000 5              savings in ppUSDT, bill in USDT
 //   npm run round -- 5000 5 file.json    also save it as the page's fallback
 import { writeFileSync } from "node:fs";
 import { depositsThatFit, trailingApr, worth } from "../src/budget.ts";
@@ -12,9 +12,9 @@ const at = () => `${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s`;
 const data = await readPublicData();
 const rate = data.rates.at(-1)!.rate;
 const alone = data.deposits.filter((d) => depositsThatFit(worth(d.shares, rate) - d.assets, data.deposits, rate) === 1).length;
-const facts = { block: Number(data.block), time: data.time, apr30: trailingApr(data.rates, 30)!, relayFee: Number(data.relayFee) / 1e18, deposits: data.deposits.length, alone };
+const facts = { block: Number(data.block), time: data.time, apr30: trailingApr(data.rates, 30)!, rate: Number(rate) / 1e18, relayFee: Number(data.relayFee) / 1e18, deposits: data.deposits.length, alone };
 console.log(at(), facts);
-const round = new Round(data, savings, diskCache);
+const round = new Round(data, savings * 2n, diskCache);
 const steps: Step[] = [];
 for await (const s of story(round, savings, bill, (m) => console.log(at(), " ", m))) {
   steps.push(s);

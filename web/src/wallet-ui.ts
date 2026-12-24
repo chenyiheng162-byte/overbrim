@@ -1,0 +1,106 @@
+// The page's real-wallet part. All money logic is in src/wallet.ts; this file only shows it.
+import { parseUnits } from "viem";
+import { SIZES } from "../../src/budget.ts";
+import type { LoadFile } from "../../src/pool.ts";
+import { Account, Refused, type Bill, type Holding, type Provider } from "../../src/wallet.ts";
+import { parseAmount, usd } from "../../src/story.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const STATE = { ready: "ready", screening: "waiting for 0xbow's screening", declined: "declined by 0xbow's screening" };
+
+export function walletPart(load: LoadFile) {
+  let account: Account | undefined, holdings: Holding[] = [], bill: Bill | undefined;
+  const line = $("w-now");
+  const say = (t: string) => { line.className = ""; line.textContent = `${t}…`; };
+  const button = (text: string, act: () => Promise<string | void>) => { const b = document.createElement("button"); b.type = "button"; b.className = "small quiet"; b.textContent = text; b.onclick = () => void busy(act); return b; };
+  /** One thing at a time. The result, or what went wrong, stays on screen. */
+  async function busy(act: () => Promise<string | void>) {
+    const all = [...document.querySelectorAll<HTMLButtonElement>("#wallet button")];
+    all.forEach((b) => { b.disabled = true; });
+    try { line.textContent = (await act()) ?? ""; line.className = ""; }
+    catch (e: any) {
+      console.warn(e);
+      line.className = "bad";
+      const declined = [e?.code, e?.cause?.code, e?.cause?.cause?.code].includes(4001) || /user (rejected|denied)/i.test(String(e?.message));
+      line.textContent = e instanceof Refused ? e.message : declined ? "You declined in the wallet. Nothing was sent." : `That did not work: ${String(e?.shortMessage ?? e?.message ?? e).slice(0, 200)}. Press Refresh to see where your money is before trying again.`;
+    } finally { document.querySelectorAll<HTMLButtonElement>("#wallet button").forEach((b) => { b.disabled = false; }); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
+  }
+  async function refresh() {
+    say("Reading the pool");
+    holdings = await account!.holdings();
+    const { usdt, bnb } = await account!.funds();
+    $("w-who").textContent = `${account!.address}: ${usd(usdt)} USDT, ${usd(bnb, 4)} BNB in the wallet`;
+    $("w-list").replaceChildren(...holdings.map((h) => {
+      const li = document.createElement("li"), p = document.createElement("p");
+      p.textContent = h.putIn === undefined ? `Paid to you: ${usd(h.worth, 4)} USDT. Status: ${STATE[h.state]}.`
+        : `Savings: worth ${usd(h.worth, 4)} USDT, put in ${usd(h.putIn, 4)}. Above the brim: ${usd((h.spare! * h.worth) / h.shares, 4)}. Status: ${STATE[h.state]}.`;
+      li.append(p, h.state === "ready" ? button(h.putIn === undefined ? "Cash out to this wallet" : "Take all of it out", async () => { await account!.cashOut(h, say); await refresh(); return "Done. The USDT is in your wallet."; })
+        : button("Leave now, in public", async () => { await account!.exit(h, say); await refresh(); return "Done. The USDT is in your wallet."; }));
+      return li;
+    }));
+    if (!holdings.length) { const li = document.createElement("li"); li.textContent = "Nothing in the pool yet."; $("w-list").append(li); }
+  }
+
+  $("w-connect").onclick = () => void busy(async () => {
+    const provider = (window as { ethereum?: Provider & { on?: (e: string, f: () => void) => void } }).ethereum;
+    if (!provider) throw new Refused("No wallet found in this browser. The simulation above needs none.");
+    say("Choose an account, then sign the message that opens your pool keys. It costs nothing");
+    account = await Account.open(provider, { load });
+    // Keys belong to one account on one chain, so start over if either changes.
+    provider.on?.("accountsChanged", () => location.reload()); provider.on?.("chainChanged", () => location.reload());
+    $("w-connect").hidden = true; $("w-panel").hidden = false;
+    await refresh();
+    return "Ready.";
+  });
+  $("w-refresh").onclick = () => void busy(async () => { await refresh(); return "Up to date."; });
+  $("w-save").onclick = () => void busy(async () => {
+    const shares = parseUnits($<HTMLSelectElement>("w-size").value, 18);
+    await account!.save(shares, say);
+    await refresh();
+    return "Saved. 0xbow now screens the deposit. Come back later and press Refresh.";
+  });
+
+  $("w-check").onclick = () => void busy(async () => {
+    bill = undefined; $("w-pay").hidden = true;
+    say("Reading the request and asking the relayer for its fee");
+    const b = await account!.readBill($<HTMLTextAreaElement>("w-bill").value);
+    const from = best();
+    if (!from) throw new Refused("No approved savings to pay from yet");
+    const d = await account!.check(b, from), dollars = (n: bigint) => usd((n * from.worth) / from.shares, 4);
+    if (!d.ok) throw new Refused(`Refused. The bill is ${dollars(d.bill)} USDT and the relay fee ${dollars(d.fee)}. Only ${dollars(d.spare)} is above the brim, so this would take ${dollars(d.short)} out of your savings.`);
+    bill = b; $("w-pay").hidden = false;
+    return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole.`;
+  });
+  const best = () => holdings.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
+  $("w-bill").oninput = () => { bill = undefined; $("w-pay").hidden = true; };
+  $("w-pay").onclick = () => void busy(async () => {
+    const from = best();
+    if (!bill || !from) throw new Refused("Check the bill first");
+    const hash = await account!.pay(bill, from, say);
+    bill = undefined; $("w-pay").hidden = true; $<HTMLTextAreaElement>("w-bill").value = "";
+    await refresh();
+    return `Paid. The relayer's transaction is ${hash}.`;
+  });
+
+  $("w-ask").onclick = () => void busy(async () => {
+    const amount = parseAmount($<HTMLInputElement>("w-amount").value, 0.01, 1000);
+    say("Writing the request");
+    $<HTMLTextAreaElement>("w-request").value = await account!.request(amount);
+    $("w-made").hidden = false;
+    return "Send this text to the payer privately. Save the backup too: without it, only this browser can collect the money.";
+  });
+  $("w-copy").onclick = () => void busy(async () => { await navigator.clipboard.writeText($<HTMLTextAreaElement>("w-request").value); return "Copied."; });
+  $("w-backup").onclick = () => void busy(async () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([await account!.backup()], { type: "application/json" })); a.download = "overbrim-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+    return "Backup saved. Only this wallet can open it.";
+  });
+  $<HTMLInputElement>("w-restore").onchange = (e) => void busy(async () => {
+    const input = e.target as HTMLInputElement, f = input.files?.[0];
+    if (!f) return;
+    try { await account!.restore(await f.text()); } catch { throw new Refused("This wallet cannot open that file"); } finally { input.value = ""; }
+    await refresh();
+    return "Backup restored.";
+  });
+  $("w-size").replaceChildren(...SIZES.map((n) => new Option(`${n.toLocaleString("en-US")} ppUSDT`, String(n))));
+}

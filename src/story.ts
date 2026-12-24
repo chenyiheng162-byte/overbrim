@@ -45,8 +45,8 @@ export async function* story(round: Round, savings: bigint, bill: bigint, say: (
   await round.screen();
   const first = await need();
   yield {
-    id: "save", day: 0, title: `Save ${usd(savings)} USDT`, jar: first.jar,
-    you: [`${usd(round.deposited)} USDT is now ${usd(round.note!.shares)} ppUSDT: 0xbow's wrapper that lends it on Aave v3 while it sits in the shielded pool.`],
+    id: "save", day: 0, title: `Save ${usd(savings, 0)} ppUSDT`, jar: first.jar,
+    you: [`${usd(round.deposited)} USDT bought ${usd(round.note!.shares, 0)} ppUSDT: 0xbow's wrapper that lends it on Aave v3 while it sits in the shielded pool. A standard size, because an odd one stands out.`],
     world: [`${short(round.saver.address)} deposited ${usd(round.deposited)} USDT into Privacy Pools. Deposits are public.`],
     checks: [{ ok: saved.receipt.logs.length > 0, text: "The pool's own verifier contract accepted the zero-knowledge proof" }],
   };

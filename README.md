@@ -17,7 +17,7 @@ The page has two parts:
 
 Because it points back at you. Deposit amounts are public and so is the ppUSDT exchange rate, so anyone can work out what each deposit has earned and compare that with a withdrawal. On 24 December 2026, more than 90 of the 103 ppUSDT deposits that had not left through the public exit had earned an amount that fits no other deposit within 0.1%. The page counts this again when you open it. It is an upper bound on the risk: it assumes the whole deposit is untouched and its exact interest is withdrawn.
 
-So with Overbrim the saver never withdraws. The bill is paid inside the pool, to a one-time payment request, and the public sees neither the amount, the payee nor the payer.
+So with Overbrim the saver never withdraws to pay a bill. The bill is paid inside the pool, to a one-time payment request, and the public sees neither the amount, the payee nor the payer.
 
 ## Try the demo
 

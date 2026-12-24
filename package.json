@@ -1,0 +1,31 @@
+{
+  "name": "overbrim",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite web",
+    "build": "vite build web",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/unit.test.ts",
+    "test:live": "node --import tsx --test --test-force-exit test/live.test.ts",
+    "round": "tsx scripts/round.ts",
+    "page-check": "tsx scripts/page-check.ts",
+    "record": "tsx scripts/record.ts"
+  },
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "@noble/curves": "2.0.1",
+    "buffer": "6.0.3",
+    "events": "3.3.0",
+    "snarkjs": "0.7.5",
+    "viem": "2.45.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "playwright-core": "1.57.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "7.2.6"
+  }
+}

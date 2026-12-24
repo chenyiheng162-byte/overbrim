@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, test } from "node:test";
+import { daysUntil, decide, depositsThatFit, ONE, savingsNeeded, sharesFor, trailingApr, worth } from "../src/budget.ts";
+import { SimChain, SimRevert, type SimTx } from "../src/simchain.ts";
+import { appearsIn, parseAmount, usd } from "../src/story.ts";
+
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+const rand = (max: bigint) => { let n = 0n; for (let i = 0; i < 4; i++) n = (n << 32n) | BigInt(Math.floor(Math.random() * 2 ** 32)); return n % max; };
+
+test("an allowed bill never leaves the savings short, and the payee is never short-changed", () => {
+  let [yes, no] = [0, 0];
+  for (let i = 0; i < 20_000; i++) {
+    const rate = ONE + rand(ONE / 2n), principal = rand(10n ** 24n) + 1n;
+    const held = sharesFor(principal, rate) + rand(principal / 50n + 2n);
+    const bill = rand(principal / 50n + 2n) + 1n, fee = rand(10n ** 17n);
+    const d = decide(held, principal, bill, fee, rate);
+    if (!d.ok) { no++; assert.ok(d.short > 0n); continue; }
+    yes++;
+    assert.ok(worth(held - d.bill - d.fee, rate) >= principal);
+    assert.ok(worth(d.bill, rate) >= bill);
+  }
+  assert.ok(yes > 1000 && no > 1000, `both outcomes exercised: ${yes}/${no}`);
+});
+test("the limit is exact to one share-wei", () => {
+  const rate = (ONE * 101n) / 100n, principal = 5000n * ONE, bill = 5n * ONE, fee = ONE / 50n;
+  const keep = sharesFor(principal, rate) + 1n, cost = sharesFor(bill, rate) + 1n + fee;
+  assert.equal(decide(keep + cost, principal, bill, fee, rate).ok, true);
+  const d = decide(keep + cost - 1n, principal, bill, fee, rate);
+  assert.deepEqual([d.ok, d.short], [false, 1n]);
+});
+test("nonsense amounts are errors, not decisions", () => {
+  for (const a of [[1n, 1n, 0n, 0n, ONE], [1n, 1n, 1n, -1n, ONE], [1n, 1n, 1n, 0n, 0n], [-1n, 1n, 1n, 0n, ONE]] as const)
+    assert.throws(() => decide(...(a as [bigint, bigint, bigint, bigint, bigint])));
+  for (const s of ["", "-5", "1e9", "5,000", "0x10", "1.1234567", "NaN"]) assert.throws(() => parseAmount(s, 0, 1e9), s);
+  assert.throws(() => parseAmount("5", 10, 100));
+  assert.equal(parseAmount(" 12.50 ", 0, 100), 125n * 10n ** 17n);
+});
+test("displayed money is rounded down", () => assert.equal(usd(4999_999n * 10n ** 15n), "4,999.99"));
+test("rate history", () => {
+  const day = 86400, at = (d: number, r: bigint) => ({ t: d * day, rate: r });
+  assert.equal(trailingApr([at(0, ONE), at(10, ONE)], 30), undefined);
+  assert.ok(Math.abs(trailingApr([at(0, ONE), at(10, ONE), at(40, (ONE * 101n) / 100n)], 30)! - 0.01 * 365 / 30) < 1e-9);
+  assert.equal(daysUntil(5000, 4.98, 0.02, 0.0365), 10);
+  assert.ok(Math.abs(savingsNeeded(5, 0, 0.0365) - 5000 / 3) < 1e-6);
+});
+test("an interest-only withdrawal is matched to the deposits it fits", () => {
+  const rate = (ONE * 11n) / 10n, d = (n: bigint) => ({ assets: n * ONE, shares: n * ONE });
+  const all = [d(100n), d(100n), d(250n)];
+  assert.equal(depositsThatFit(10n * ONE, all, rate), 2);
+  assert.equal(depositsThatFit(25n * ONE, all, rate), 1);
+  assert.equal(depositsThatFit(17n * ONE, all, rate), 0);
+});
+test("searching a transaction for something that must not be there", () => {
+  const tx = { from: "0x01", to: "0x02", data: "0xAAdeadbeef99", value: 0n } as unknown as SimTx;
+  assert.equal(appearsIn({ tx, logs: [] }, "0xDEADBEEF"), true);
+  assert.equal(appearsIn({ tx, logs: [] }, 0xdeadbeefn), true);
+  assert.equal(appearsIn({ tx, logs: [] }, "0xdeadbeee"), false);
+  assert.throws(() => appearsIn({ tx, logs: [] }, 5n), /too short/);
+});
+
+// The simulated chain, against a scripted node.
+const A = "0x00000000000000000000000000000000000000aa" as const, B = "0x00000000000000000000000000000000000000bb" as const;
+const tx = (data: `0x${string}`): SimTx => ({ from: A, to: B, data, value: 0n });
+const okCall = { status: "0x1", returnData: "0x01", gasUsed: "0x5208", logs: [] };
+function node(answer: (blocks: any[], n: number) => any) {
+  const seen: any[] = [];
+  globalThis.fetch = (async (_u: string, init: RequestInit) => {
+    const { params } = JSON.parse(String(init.body)); seen.push(params);
+    return new Response(JSON.stringify(answer(params[0].blockStateCalls, seen.length)));
+  }) as typeof fetch;
+  return seen;
+}
+test("history is replayed on the fixed block, in order, with time moved forward", async () => {
+  const seen = node((b) => ({ result: b.map(() => ({ calls: [okCall] })) }));
+  const c = new SimChain({ block: 100n, time: 1000 }, {}, ["http://a"]);
+  await c.send(tx("0x01")); c.forward(86400); await c.send(tx("0x02")); await c.call(tx("0x03"), 500);
+  const [sim, block] = seen.at(-1);
+  assert.equal(block, "0x64");
+  assert.deepEqual(sim.blockStateCalls.map((b: any) => b.calls[0].data), ["0x01", "0x02", "0x03"]);
+  const times = sim.blockStateCalls.map((b: any) => Number(b.blockOverrides.time));
+  assert.ok(times[1] - times[0] > 86400 && times[2] - times[1] > 500);
+  assert.equal(c.rewind(1).receipts.length, 1);
+});
+test("a refused transaction is not kept, and a refusal is not retried on another node", async () => {
+  const seen = node((b) => ({ result: b.map(() => ({ calls: [{ ...okCall, status: "0x0", error: { message: "no", data: "0x1234" } }] })) }));
+  const c = new SimChain({ block: 1n, time: 1 }, {}, ["http://a", "http://b"]);
+  await assert.rejects(c.send(tx("0x01")), (e: SimRevert) => e instanceof SimRevert && e.data === "0x1234");
+  assert.deepEqual([c.receipts.length, seen.length], [0, 1]);
+});
+test("a silent node is skipped, and history that no longer replays is an error", async () => {
+  node((b, n) => (n === 1 ? { error: { code: 1, message: "busy" } } : { result: b.map(() => ({ calls: [okCall] })) }));
+  const c = new SimChain({ block: 1n, time: 1 }, {}, ["http://a", "http://b"]);
+  await c.send(tx("0x01"));
+  node((b) => ({ result: b.map((_, i) => ({ calls: [i ? okCall : { ...okCall, status: "0x0" }] })) }));
+  await assert.rejects(c.call(tx("0x02")), /no longer succeeds/);
+});
+test("methods the simulation does not model are refused, not faked", async () => {
+  await assert.rejects(new SimChain({ block: 1n, time: 1 }, {}).request({ method: "eth_getProof" }), /not available/);
+});
+test("the page's saved run is a complete, passing round", () => {
+  const r = JSON.parse(readFileSync(new URL("../web/public/recorded.json", import.meta.url), "utf8"));
+  assert.deepEqual(r.steps.map((s: any) => s.id), ["save", "early", "wait", "pay", "cash"]);
+  assert.ok(r.steps.every((s: any) => s.checks.length && s.checks.every((c: any) => c.ok)));
+});

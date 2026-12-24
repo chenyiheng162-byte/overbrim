@@ -1,0 +1,4 @@
+Overbrim's own code is MIT. This built page also contains GPL-3.0 libraries that the Privacy Pools v2 SDK depends on
+(snarkjs, ffjavascript, circomlibjs, fastfile, wasmcurves), so the build as a whole is covered by the GPL-3.0.
+Corresponding source: https://github.com/chenyiheng162-byte/overbrim with the npm versions in package-lock.json.
+The circuit files are not included. The page downloads them from 0xbow's repository (GPL-3.0).

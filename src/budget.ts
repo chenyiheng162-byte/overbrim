@@ -1,0 +1,67 @@
+// The one rule of Overbrim, as plain integer arithmetic: a bill may only be paid from what is above the brim.
+// "Shares" are ppUSDT (18 decimals); "assets" are USDT (18 decimals on BNB Chain).
+
+export const ONE = 10n ** 18n;
+const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+
+/** Fewest shares worth at least `assets` at `rate` (USDT per whole share, 1e18-scaled). */
+export const sharesFor = (assets: bigint, rate: bigint) => ceilDiv(assets * ONE, rate);
+/** What `shares` are worth, rounded down. */
+export const worth = (shares: bigint, rate: bigint) => (shares * rate) / ONE;
+
+export interface Decision {
+  ok: boolean;
+  /** Shares that must stay so the savings are still whole. Rounded up. */
+  keep: bigint;
+  /** Shares above the brim. */
+  spare: bigint;
+  /** Shares the payee gets. */
+  bill: bigint;
+  /** Shares the relayer gets. */
+  fee: bigint;
+  /** Shares missing, when refused. */
+  short: bigint;
+}
+
+/** One share-wei of slack covers the wrapper's own rounding (previewRedeem floors). */
+export function decide(held: bigint, principal: bigint, billAssets: bigint, fee: bigint, rate: bigint): Decision {
+  if (rate <= 0n || principal < 0n || billAssets <= 0n || fee < 0n || held < 0n) throw new Error("bad amounts");
+  const keep = sharesFor(principal, rate) + 1n;
+  const spare = held > keep ? held - keep : 0n;
+  const bill = sharesFor(billAssets, rate) + 1n;
+  const need = bill + fee;
+  return { ok: need <= spare, keep, spare, bill, fee, short: need > spare ? need - spare : 0n };
+}
+
+export interface RatePoint { t: number; rate: bigint }
+
+/** Yearly growth of one share over the last `days` of history, as a plain fraction. Undefined if history is too short. */
+export function trailingApr(points: RatePoint[], days = 30): number | undefined {
+  if (points.length < 2) return undefined;
+  const last = points[points.length - 1];
+  const from = last.t - days * 86400;
+  if (points[0].t > from) return undefined;
+  let first = points[0];
+  for (const p of points) { if (p.t > from) break; first = p; }
+  const span = last.t - first.t;
+  if (span <= 0) return undefined;
+  return ((Number(last.rate) / Number(first.rate) - 1) * 365 * 86400) / span;
+}
+
+/** Savings needed for the interest to cover `bill` plus `fee` every 30 days. Dollars in, dollars out. */
+export const savingsNeeded = (bill: number, fee: number, apr: number) => ((bill + fee) * 365) / 30 / apr;
+/** Whole days until interest on `savings` covers one bill and its fee. */
+export const daysUntil = (savings: number, bill: number, fee: number, apr: number) => Math.ceil(((bill + fee) * 365) / (savings * apr));
+
+export interface PublicDeposit { assets: bigint; shares: bigint }
+/**
+ * Why Overbrim does not simply withdraw the interest. A withdrawal's amount is public and so is every deposit, so an
+ * "interest only" withdrawal can be compared with what each deposit has earned. Returns how many deposits fit.
+ */
+export function depositsThatFit(withdrawn: bigint, deposits: PublicDeposit[], rate: bigint, tolerancePpm = 1000n): number {
+  return deposits.filter((d) => {
+    const earned = worth(d.shares, rate) - d.assets;
+    const gap = earned > withdrawn ? earned - withdrawn : withdrawn - earned;
+    return earned > 0n && gap * 1_000_000n <= withdrawn * tolerancePpm;
+  }).length;
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overbrim: pay bills from interest, keep the savings whole and private</title>
+<meta name="description" content="A Privacy Pools v2 app for BNB Chain. Bills are paid privately, and only from the interest.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 6h22l-3 22H8z' fill='%230f7c8c'/><path d='M3 6h26' stroke='%23d9772b' stroke-width='4'/></svg>">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="name">Overbrim</p>
+    <h1>Pay bills from the interest. Keep the savings whole and the payment private.</h1>
+    <p class="lead">Your USDT earns Aave interest inside Privacy Pools v2 on BNB Chain. When the interest covers a bill, Overbrim pays it privately. If it would dip into the savings, it refuses.</p>
+  </header>
+
+  <section class="try" aria-label="Try it">
+    <form id="form">
+      <label>Savings, USDT <input id="savings" inputmode="decimal" value="5000" autocomplete="off"></label>
+      <label>Monthly bill, USDT <input id="bill" inputmode="decimal" value="5" autocomplete="off"></label>
+      <button id="run" type="submit">Run it, no wallet</button>
+    </form>
+    <p id="estimate" aria-live="polite">Reading the current rate…</p>
+    <p class="real"><b>A simulation of real contracts.</b> A public node runs 0xbow's official mainnet contracts on BNB Chain's current state, with test money. The proofs are made in this tab (about a 45 MB download). Nothing is broadcast.</p>
+  </section>
+
+  <section class="stage" aria-label="The round">
+    <figure>
+      <svg id="jar" viewBox="0 0 300 330" role="img" aria-labelledby="jar-t"><title id="jar-t">A jar of savings with a line at the brim</title>
+        <defs><clipPath id="glass"><path d="M52 20h176l-18 290H70z"/></clipPath></defs>
+        <g clip-path="url(#glass)"><rect class="water" x="40" y="130" width="200" height="190"/><rect id="over" class="over" x="40" y="130" width="200" height="0"/></g>
+        <path class="glass" d="M52 20l18 290h140l18-290"/>
+        <path class="brim" d="M46 130h188"/><text class="brim-t" x="240" y="126">brim</text><text class="sub" x="240" y="142">savings</text>
+        <path id="need" class="need" d="M46 60h188"/><text id="need-t" class="need-t" x="240" y="57">bill</text><text id="need-s" class="sub" x="240" y="73">+ fee</text>
+        <text id="jar-s" class="in" x="140" y="235"></text><text id="jar-o" class="in o" x="140" y="118"></text>
+      </svg>
+      <figcaption>Interest is not drawn to scale.</figcaption>
+    </figure>
+    <div>
+      <p id="now" role="status">Press the button to watch one bill: save, get refused, wait, pay, cash out.</p>
+      <progress id="bar" max="1" value="0" hidden></progress>
+      <ol id="steps"></ol>
+      <p id="verdict" hidden></p>
+    </div>
+  </section>
+
+  <section class="why">
+    <h2>Why not just withdraw the interest?</h2>
+    <p>Because it gives you away. Deposits are public and the exchange rate is public, so anyone can work out what each deposit has earned, and compare it with the amount you withdraw.</p>
+    <p id="alone" class="big"></p>
+    <p>With Overbrim the saver withdraws nothing. The bill is paid inside the pool, where the public sees neither the amount, the payee nor the payer. 0xbow's screening service can still link a payment to its deposit.</p>
+  </section>
+
+  <section>
+    <h2>What is real here, and what is not</h2>
+    <dl>
+      <dt>Real</dt><dd>The Privacy Pools v2, ppUSDT and Aave v3 contracts deployed on BNB Chain mainnet, at the current block. The pool tree and approval list from 0xbow's service, checked against the chain. The SDK, the proofs, and the relayer's fee quote.</dd>
+      <dt>Simulated</dt><dd>The money, the passing of time, and every transaction. They exist only in this tab. Aave's rate stays where it is today; in reality it moves.</dd>
+      <dt>Stood in for</dt><dd>0xbow's screening of this one deposit, and the relayer sending the payment. We do not submit simulated deposits to either.</dd>
+      <dt>Not built</dt><dd>Paying with a real wallet. The rule is kept by this app, not by a contract, so another wallet holding the same keys could spend the savings.</dd>
+    </dl>
+  </section>
+  <footer><span id="links"></span> Unofficial, not affiliated with 0xbow. AI-assisted build. Not financial advice.</footer>
+</main>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

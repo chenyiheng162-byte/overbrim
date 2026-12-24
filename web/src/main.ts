@@ -1,0 +1,135 @@
+import { readPublicData, Round, type LoadFile, type PublicData } from "../../src/pool.ts";
+import { daysUntil, depositsThatFit, savingsNeeded, trailingApr, worth } from "../../src/budget.ts";
+import { parseAmount, story, TooSlow, usd, type Step } from "../../src/story.ts";
+
+const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
+const el = (tag: string, text = "", cls = "") => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
+interface Facts { apr30: number; relayFee: number; deposits: number; alone: number }
+interface Recorded extends Facts { time: number; block: number; savings: string; bill: string; steps: Step[] }
+declare const __REPO__: string;
+
+const recorded: Promise<Recorded> = fetch("./recorded.json").then((r) => r.json());
+let data: Promise<PublicData> | undefined;
+let readAt = 0;
+/** Public nodes forget old state, so a fresh block is taken when the last one is over ten minutes old. */
+const freshData = () => {
+  if (!data || Date.now() - readAt > 600_000) { readAt = Date.now(); data = readPublicData(); data.catch(() => { data = undefined; }); }
+  return data;
+};
+let facts: Facts | undefined;
+let live = false;
+
+function estimate() {
+  const line = $("estimate");
+  line.className = "";
+  let s: bigint, b: bigint;
+  try { s = parseAmount($<HTMLInputElement>("savings").value, 10, 100_000); b = parseAmount($<HTMLInputElement>("bill").value, 0.01, 1000); }
+  catch (e) { line.textContent = (e as Error).message; line.className = "bad"; return undefined; }
+  if (facts) {
+    const [sn, bn] = [Number(s) / 1e18, Number(b) / 1e18];
+    const pct = (facts.apr30 * 100).toFixed(2);
+    line.textContent = `At the last 30 days' rate (${pct}% a year${live ? "" : ", saved"}), interest covers this bill every ${daysUntil(sn, bn, facts.relayFee, facts.apr30).toLocaleString("en-US")} days. `
+      + `Once a month takes ${Math.ceil(savingsNeeded(bn, facts.relayFee, facts.apr30)).toLocaleString("en-US")} USDT.`;
+  }
+  return { s, b };
+}
+function showAlone() {
+  if (facts) $("alone").textContent = `${facts.alone} of the ${facts.deposits} USDT savings deposits in the real pool have earned an amount that fits no other deposit${live ? " (counted just now)" : ` (counted ${"24 December 2026"})`}.`;
+}
+
+function drawJar(savings: string, jar?: Step["jar"]) {
+  // The bill sits 70 units above the brim; interest is drawn to that scale and stops at the glass's rim.
+  const h = jar ? Math.min(105, (jar.spare / jar.need) * 70) : 0;
+  const over = $<SVGRectElement>("over");
+  over.setAttribute("y", String(130 - h)); over.setAttribute("height", String(h));
+  $("jar-s").textContent = savings ? `${savings} USDT` : "";
+  $("jar-o").textContent = jar && jar.spare >= 0.01 ? `+${jar.spare.toFixed(2)}` : "";
+}
+function addStep(s: Step) {
+  const li = el("li"); li.dataset.step = s.id;
+  if (s.id === "early") li.className = "refused";
+  li.append(el("h3", s.title));
+  const two = li.appendChild(el("div", "", "two"));
+  for (const [who, lines] of [["What the people involved know", s.you], ["What everyone else sees", s.world]] as const) {
+    const box = two.appendChild(el("div")); box.append(el("b", who), ...lines.map((t) => el("p", t)));
+  }
+  const ul = li.appendChild(el("ul", "", "checks"));
+  for (const c of s.checks) ul.append(el("li", c.text, c.ok ? "" : "bad"));
+  $("steps").append(li);
+}
+const allOk = (steps: Step[]) => steps.length === 5 && steps.every((s) => s.checks.every((c) => c.ok));
+
+// Circuit files, with one progress bar over all of them.
+const got = new Map<string, [number, number]>();
+const files = new Map<string, Promise<Uint8Array>>();
+const load: LoadFile = (cid, url) => {
+  let p = files.get(cid);
+  if (!p) files.set(cid, p = (async () => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+    if (!r.ok || !r.body) throw new Error(`A circuit file did not download (${r.status})`);
+    const total = Number(r.headers.get("content-length")) || 0;
+    const parts: Uint8Array[] = []; let n = 0;
+    for (const reader = r.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); n += value.length; got.set(cid, [n, Math.max(total, n)]);
+      const all = [...got.values()];
+      $<HTMLProgressElement>("bar").value = all.reduce((a, x) => a + x[0], 0) / all.reduce((a, x) => a + x[1], 0);
+    }
+    const out = new Uint8Array(n); let at = 0;
+    for (const x of parts) { out.set(x, at); at += x.length; }
+    return out;
+  })()), p.catch(() => files.delete(cid));
+  return p;
+};
+
+const CIRCUITS = ["deposit", "transact_1x2", "transact_1x1"];
+async function run(savings: bigint, bill: bigint) {
+  const [now, bar, verdict, button] = [$("now"), $<HTMLProgressElement>("bar"), $("verdict"), $<HTMLButtonElement>("run")];
+  document.body.removeAttribute("data-done");
+  button.disabled = true; button.textContent = "Running…";
+  now.className = ""; verdict.hidden = true; bar.hidden = false; $("steps").replaceChildren(); drawJar(usd(savings, 0));
+  if (innerWidth <= 760) document.querySelector(".stage")!.scrollIntoView();
+  const say = (t: string) => { now.textContent = `${t}…`; };
+  const done: Step[] = [];
+  let mode = "live";
+  try {
+    say("Reading BNB Chain and 0xbow's pool snapshot");
+    const d = await freshData();
+    const round = new Round(d, savings, load);
+    void round.preload(...CIRCUITS).then(() => { bar.hidden = true; }, () => {});
+    for await (const s of story(round, savings, bill, say)) { done.push(s); addStep(s); drawJar(usd(savings, 0), s.jar); await (window as { afterStep?: (id: string) => Promise<void> }).afterStep?.(s.id); } // afterStep: set only by scripts/record.ts
+    now.textContent = `Done. ${round.chain.receipts.length} transactions ran against BNB Chain block ${Number(d.block).toLocaleString("en-US")}. None was broadcast.`;
+  } catch (e) {
+    console.warn(e);
+    now.className = "bad";
+    if (e instanceof TooSlow) { now.textContent = e.message; mode = "too-slow"; }
+    else {
+      const r = await recorded;
+      now.textContent = `The live run stopped: ${(e as Error).message.slice(0, 160)}. Below is our saved run instead, ${r.savings} USDT and a ${r.bill} USDT bill, from ${new Date(r.time * 1000).toISOString().slice(0, 10)} at block ${r.block.toLocaleString("en-US")}. Nothing in it was computed just now.`;
+      $("steps").replaceChildren(); done.splice(0, done.length, ...r.steps); r.steps.forEach(addStep);
+      drawJar(Number(r.savings).toLocaleString("en-US"), r.steps.at(-1)!.jar); mode = "recorded";
+    }
+  }
+  if (allOk(done)) { verdict.hidden = false; verdict.textContent = "Bill paid. Savings whole. The public cannot tell from the payment whose savings paid it."; }
+  bar.hidden = true; button.disabled = false; button.textContent = "Run it again";
+  document.body.dataset.done = allOk(done) ? mode : mode === "too-slow" ? mode : "failed";
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); const v = estimate(); if (v) void run(v.s, v.b); });
+for (const id of ["savings", "bill"]) $(id).addEventListener("input", () => { estimate(); if (!$<HTMLButtonElement>("run").disabled && !document.body.dataset.done) drawJar($<HTMLInputElement>("savings").value); });
+if (__REPO__) { const a = el("a", "Source code and README") as HTMLAnchorElement; a.href = __REPO__; $("links").append(a, "."); }
+drawJar("5,000");
+void (async () => {
+  try {
+    const d = await freshData();
+    const rate = d.rates.at(-1)!.rate;
+    const apr = trailingApr(d.rates, 30);
+    if (!apr) throw new Error("rate history is too short");
+    facts = { apr30: apr, relayFee: Number(d.relayFee) / 1e18, deposits: d.deposits.length,
+      alone: d.deposits.filter((x) => depositsThatFit(worth(x.shares, rate) - x.assets, d.deposits, rate) === 1).length };
+    live = true;
+  } catch { facts = await recorded; }
+  estimate(); showAlone();
+  document.body.dataset.ready = live ? "live" : "saved";
+})();

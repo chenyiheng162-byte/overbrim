@@ -58,6 +58,8 @@ try {
   await show('li[data-step="cash"]'); await hold("The payee has plain USDT. That withdrawal is public, but it does not name the saver.", 6);
   release(); await page.waitForSelector("body[data-done=live]", { timeout: 60_000 });
   await show(".why"); await hold("Why not withdraw the interest? Because its amount points at one deposit, nearly every time.", 7);
+  const [bill, could, all] = (await page.textContent("#crowd"))!.match(/[\d.]*\d/g)!;
+  await show("#crowd"); await hold(`A ${Number(bill)} USDT bill paid this way could have come from the interest of ${could} of the ${all} deposits. Smaller bills hide better.`, 6);
   await show("#wallet"); await hold("The same page works with your own wallet, through 0xbow's screening and relayer.", 6);
   await hold("Tested on a simulated chain only. We have not moved real money. The app keeps the rule, not a contract.", 7);
   await hold("Overbrim. Built on the Privacy Pools v2 SDK. AI-assisted hackathon build.", 4);

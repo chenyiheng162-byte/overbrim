@@ -1,11 +1,116 @@
 {
- "block": 141275256,
- "time": 1798141693,
- "apr30": 0.013972965501055163,
- "rate": 1.0064348772224734,
- "relayFee": 0.022540091510617123,
+ "block": 141322853,
+ "time": 1798163113,
+ "apr30": 0.013928617401015173,
+ "rate": 1.0064436460646886,
+ "relayFee": 0.022805149109744228,
  "deposits": 103,
- "alone": 96,
+ "alone": 92,
+ "earned": [
+  35.64,
+  20.22,
+  13.95,
+  13.58,
+  13.57,
+  13.49,
+  13.49,
+  13.48,
+  12.93,
+  7.88,
+  5.99,
+  3.61,
+  2.98,
+  2.98,
+  2.72,
+  2.63,
+  2.38,
+  2.17,
+  2.17,
+  2.03,
+  1.79,
+  1.47,
+  1.38,
+  1.36,
+  1.34,
+  1.24,
+  1.21,
+  0.94,
+  0.9,
+  0.88,
+  0.88,
+  0.77,
+  0.76,
+  0.74,
+  0.59,
+  0.55,
+  0.53,
+  0.49,
+  0.47,
+  0.42,
+  0.39,
+  0.36,
+  0.33,
+  0.25,
+  0.22,
+  0.15,
+  0.14,
+  0.13,
+  0.13,
+  0.12,
+  0.12,
+  0.12,
+  0.11,
+  0.09,
+  0.09,
+  0.08,
+  0.07,
+  0.07,
+  0.07,
+  0.07,
+  0.07,
+  0.07,
+  0.07,
+  0.07,
+  0.06,
+  0.06,
+  0.06,
+  0.06,
+  0.06,
+  0.05,
+  0.05,
+  0.05,
+  0.05,
+  0.05,
+  0.05,
+  0.05,
+  0.05,
+  0.04,
+  0.04,
+  0.04,
+  0.04,
+  0.04,
+  0.04,
+  0.04,
+  0.03,
+  0.03,
+  0.03,
+  0.02,
+  0.02,
+  0.02,
+  0.01,
+  0.01,
+  0.01,
+  0.01,
+  0.01,
+  0.01,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
  "savings": "5000",
  "bill": "5",
  "steps": [
@@ -14,14 +119,14 @@
    "day": 0,
    "title": "Save 5,000 ppUSDT",
    "jar": {
-    "spare": 0.000004064333811688,
-    "need": 5.022685161820862
+    "spare": 0.000004040062799306,
+    "need": 5.02295212357136
    },
    "you": [
-    "5,032.18 USDT bought 5,000 ppUSDT: 0xbow's wrapper that lends it on Aave v3 while it sits in the shielded pool. A standard size, because an odd one stands out."
+    "5,032.22 USDT bought 5,000 ppUSDT: 0xbow's wrapper that lends it on Aave v3 while it sits in the shielded pool. A standard size, because an odd one stands out."
    ],
    "world": [
-    "0xc31c…1c4F deposited 5,032.18 USDT into Privacy Pools. Deposits are public."
+    "0x0B1a…38Df deposited 5,032.22 USDT into Privacy Pools. Deposits are public."
    ],
    "checks": [
     {
@@ -35,8 +140,8 @@
    "day": 0,
    "title": "Try to pay the 5.00 USDT bill straight away",
    "jar": {
-    "spare": 0.000004064333811688,
-    "need": 5.022685161820862
+    "spare": 0.000004040062799306,
+    "need": 5.02295212357136
    },
    "you": [
     "Refused. Paying now would take 5.02 USDT out of the savings."
@@ -56,11 +161,11 @@
    "day": 29,
    "title": "29 days later",
    "jar": {
-    "spare": 5.091801463797012,
-    "need": 5.022708115736728
+    "spare": 5.061394719560575,
+    "need": 5.02297520872519
    },
    "you": [
-    "The savings are worth 5,037.2723 USDT. 5.0918 of that is above the brim."
+    "The savings are worth 5,037.2853 USDT. 5.0613 of that is above the brim."
    ],
    "world": [
     "Nothing. Interest is a change in the exchange rate, the same for everyone."
@@ -68,7 +173,7 @@
    "checks": [
     {
      "ok": true,
-     "text": "Interest covers the bill and the 0.0227 USDT relay fee"
+     "text": "Interest covers the bill and the 0.0229 USDT relay fee"
     }
    ]
   },
@@ -77,19 +182,19 @@
    "day": 29,
    "title": "Pay the bill from the interest",
    "jar": {
-    "spare": 0.06909537820089665,
-    "need": 5.02270811574589
+    "spare": 0.03842152885249132,
+    "need": 5.022975208734404
    },
    "you": [
-    "The payee got 5.00 USDT worth of ppUSDT. The savings are still worth 5,032.2495 USDT."
+    "The payee got 5.00 USDT worth of ppUSDT. The savings are still worth 5,032.2623 USDT."
    ],
    "world": [
-    "0x9e2f…3c07, the relayer, sent a private transfer: two new sealed notes and its own fee of 0.0225 ppUSDT."
+    "0x9e2f…3c07, the relayer, sent a private transfer: two new sealed notes and its own fee of 0.0228 ppUSDT."
    ],
    "checks": [
     {
      "ok": true,
-     "text": "Savings still whole: 5,032.2495 is not below 5,032.1805"
+     "text": "Savings still whole: 5,032.2623 is not below 5,032.2239"
     },
     {
      "ok": true,
@@ -114,14 +219,14 @@
    "day": 29,
    "title": "The payee cashes out",
    "jar": {
-    "spare": 0.06909537820089665,
-    "need": 5.02270811574589
+    "spare": 0.03842152885249132,
+    "need": 5.022975208734404
    },
    "you": [
     "The payee found the payment with their own keys and withdrew 5.0000 USDT. They could also have left it earning."
    ],
    "world": [
-    "0xE32d…91C0 withdrew 5.0000 USDT from the pool. Withdrawals are public; whose deposit paid is not."
+    "0x441C…cD61 withdrew 5.0000 USDT from the pool. Withdrawals are public; whose deposit paid is not."
    ],
    "checks": [
     {

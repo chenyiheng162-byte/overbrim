@@ -77,3 +77,13 @@ export function depositsThatFit(withdrawn: bigint, deposits: PublicDeposit[], ra
     return earned > 0n && gap * 1_000_000n <= withdrawn * tolerancePpm;
   }).length;
 }
+/**
+ * How well the payee's public cash-out hides whose interest paid it. Somebody who knows the payer uses Overbrim can rule
+ * out every deposit that has not earned the bill and the fee yet. Returns how many are left. All amounts in USDT.
+ */
+export const depositsThatCover = (cost: number, earned: number[]): number => earned.filter((e) => e >= cost).length;
+/** What each deposit has earned so far, in USDT, largest first, to a hundredth. */
+export const earnings = (deposits: PublicDeposit[], rate: bigint): number[] =>
+  deposits.map((d) => Math.max(0, Math.floor(Number(worth(d.shares, rate) - d.assets) / 1e16) / 100)).sort((a, b) => b - a);
+/** Below this many, the page warns before a bill is paid. */
+export const FEW = 5;

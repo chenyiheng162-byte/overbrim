@@ -13,6 +13,7 @@
     <p class="name">Overbrim</p>
     <h1>Pay bills from the interest. Keep the savings whole and the payment private.</h1>
     <p class="lead">Your USDT earns Aave interest inside Privacy Pools v2 on BNB Chain. When the interest covers a bill, Overbrim pays it privately. If it would dip into the savings, it refuses.</p>
+    <p class="links"><a href="./overbrim-demo.mp4">Watch the 90-second video</a> · <a href="#why">Why not just withdraw the interest?</a></p>
   </header>
 
   <section class="try" aria-label="Try it">
@@ -20,8 +21,10 @@
       <label>Savings <select id="savings"></select></label>
       <label>Monthly bill, USDT <input id="bill" inputmode="decimal" value="5" autocomplete="off"></label>
       <button id="run" type="submit">Run it, no wallet</button>
+      <button id="saved" class="quiet" type="button">Show a saved run</button>
     </form>
     <p id="estimate" aria-live="polite">Reading the current rate…</p>
+    <p id="few" class="real"></p>
     <p class="real"><b>This part is a simulation of real contracts.</b> A public node runs 0xbow's official mainnet contracts on BNB Chain's current state, with test money. The proofs are made in this tab (about a 45 MB download). Nothing is broadcast. Ready for real money? <a href="#wallet">Use your own wallet</a>.</p>
   </section>
 
@@ -65,11 +68,13 @@
     </div>
   </section>
 
-  <section class="why">
+  <section id="why" class="why">
     <h2>Why not just withdraw the interest?</h2>
     <p>Because it gives you away. Deposits are public and the exchange rate is public, so anyone can work out what each deposit has earned, and compare it with the amount you withdraw.</p>
     <p id="alone" class="big"></p>
-    <p>With Overbrim the saver withdraws nothing. The bill is paid inside the pool, where the public sees neither the amount, the payee nor the payer. 0xbow's screening service can still link a payment to its deposit.</p>
+    <p>With Overbrim the saver withdraws nothing. The bill is paid inside the pool, where the public sees neither the amount, the payee nor the payer.</p>
+    <p id="crowd" class="big"></p>
+    <p>That is what is left to guess from. When the payee cashes out, the amount becomes public, and someone who knows the payer uses Overbrim can rule out every deposit that has not earned that much yet. So small bills hide better than large ones, and money the payee leaves in the pool shows nothing. 0xbow's screening service can link a payment to its deposit in any case.</p>
   </section>
 
   <section>

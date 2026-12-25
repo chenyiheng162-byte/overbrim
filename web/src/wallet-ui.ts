@@ -8,7 +8,8 @@ import { parseAmount, usd } from "../../src/story.ts";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const STATE = { ready: "ready", screening: "waiting for 0xbow's screening", declined: "declined by 0xbow's screening" };
 
-export function walletPart(load: LoadFile) {
+/** `crowdWarning` says so when few real deposits could have paid a bill of this many USDT; empty otherwise. */
+export function walletPart(load: LoadFile, crowdWarning: (bill: number) => string) {
   let account: Account | undefined, holdings: Holding[] = [], bill: Bill | undefined;
   const line = $("w-now");
   const say = (t: string) => { line.className = ""; line.textContent = `${t}…`; };
@@ -69,7 +70,7 @@ export function walletPart(load: LoadFile) {
     const d = await account!.check(b, from), dollars = (n: bigint) => usd((n * from.worth) / from.shares, 4);
     if (!d.ok) throw new Refused(`Refused. The bill is ${dollars(d.bill)} USDT and the relay fee ${dollars(d.fee)}. Only ${dollars(d.spare)} is above the brim, so this would take ${dollars(d.short)} out of your savings.`);
     bill = b; $("w-pay").hidden = false;
-    return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole.`;
+    return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole. ${crowdWarning(Number((d.bill * from.worth) / from.shares) / 1e18)}`.trim();
   });
   const best = () => holdings.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
   $("w-bill").oninput = () => { bill = undefined; $("w-pay").hidden = true; };

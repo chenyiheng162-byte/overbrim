@@ -51,18 +51,31 @@ export function circuitUrl(cid: string): string | undefined {
   return undefined;
 }
 export type LoadFile = (cid: string, url: string) => Promise<Uint8Array>;
-const loadFromWeb: LoadFile = async (_cid, url) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(180_000) });
-  if (!r.ok) throw new Error(`Circuit download failed (${r.status})`);
-  return new Uint8Array(await r.arrayBuffer());
-};
+/** The same file by its content hash. The IPFS gateway is the SDK's own default; every file is still checked against the SDK's checksum. */
+const mirrorUrl = (cid: string) => `https://gateway.pinata.cloud/ipfs/${cid}`;
+/** Downloads a circuit file: GitHub, GitHub again, the mirror, GitHub a last time. GitHub now and then answers 503 for one file out of nine. */
+export async function download(cid: string, url: string, take = async (r: Response) => new Uint8Array(await r.arrayBuffer()), pause = 1000): Promise<Uint8Array> {
+  let last: unknown;
+  for (const [i, from] of [url, url, mirrorUrl(cid), url].entries()) {
+    if (i) await new Promise((r) => setTimeout(r, pause));
+    try {
+      const r = await fetch(from, { signal: AbortSignal.timeout(300_000) });
+      if (!r.ok || !r.body) throw new Error(`A circuit file did not download (${r.status} from ${new URL(from).host})`);
+      return await take(r);
+    } catch (e) {
+      if ((e as Error).name === "TimeoutError") throw e; // five minutes were not enough; a second try would not be quicker
+      last = e;
+    }
+  }
+  throw last;
+}
 const sha256 = async (b: Uint8Array) => toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)));
 
 type Kind = "wasm" | "provingKey" | "verificationKey";
 /** Circuit files, each checked against the SDK's own checksum and fetched once. */
 export class Circuits {
   private files = new Map<string, Promise<Uint8Array>>();
-  constructor(private readonly load: LoadFile = loadFromWeb) {}
+  constructor(private readonly load: LoadFile = download) {}
   get(name: string, kind: Kind): Promise<Uint8Array> {
     const entry = MANIFEST[name];
     if (!entry) throw new Error(`Unknown circuit ${name}`);
@@ -86,7 +99,10 @@ export class Circuits {
 }
 
 export const getJson = async (url: string, init?: RequestInit) => {
-  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+  const ask = () => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+  let r = await ask();
+  // A read that met a busy server is asked once more. A POST is not repeated.
+  if ((r.status === 429 || r.status >= 500) && !init?.method) { await new Promise((ok) => setTimeout(ok, 1500)); r = await ask(); }
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
   return r.json();
 };

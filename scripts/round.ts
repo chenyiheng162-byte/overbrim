@@ -2,7 +2,7 @@
 //   npm run round -- 5000 5              savings in ppUSDT, bill in USDT
 //   npm run round -- 5000 5 file.json    also save it as the page's fallback
 import { writeFileSync } from "node:fs";
-import { depositsThatFit, trailingApr, worth } from "../src/budget.ts";
+import { depositsThatFit, earnings, trailingApr, worth } from "../src/budget.ts";
 import { readPublicData, Round } from "../src/pool.ts";
 import { parseAmount, story, type Step } from "../src/story.ts";
 import { diskCache } from "./cache.ts";
@@ -12,7 +12,7 @@ const at = () => `${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s`;
 const data = await readPublicData();
 const rate = data.rates.at(-1)!.rate;
 const alone = data.deposits.filter((d) => depositsThatFit(worth(d.shares, rate) - d.assets, data.deposits, rate) === 1).length;
-const facts = { block: Number(data.block), time: data.time, apr30: trailingApr(data.rates, 30)!, rate: Number(rate) / 1e18, relayFee: Number(data.relayFee) / 1e18, deposits: data.deposits.length, alone };
+const facts = { block: Number(data.block), time: data.time, apr30: trailingApr(data.rates, 30)!, rate: Number(rate) / 1e18, relayFee: Number(data.relayFee) / 1e18, deposits: data.deposits.length, alone, earned: earnings(data.deposits, rate) };
 console.log(at(), facts);
 const round = new Round(data, savings * 2n, diskCache);
 const steps: Step[] = [];
@@ -22,5 +22,5 @@ for await (const s of story(round, savings, bill, (m) => console.log(at(), " ", 
   for (const c of s.checks) console.log(`         ${c.ok ? "ok  " : "FAIL"} ${c.text}`);
 }
 console.log(at(), `${round.chain.receipts.length} simulated transactions, ${round.chain.requests} RPC requests, gas ${round.chain.receipts.map((r) => r.gasUsed).join(" ")}`);
-if (process.argv[4]) writeFileSync(process.argv[4], JSON.stringify({ ...facts, savings: process.argv[2], bill: process.argv[3], steps }, null, 1));
+if (process.argv[4]) writeFileSync(process.argv[4], `${JSON.stringify({ ...facts, savings: process.argv[2], bill: process.argv[3], steps }, null, 1)}\n`);
 process.exit(steps.every((s) => s.checks.every((c) => c.ok)) ? 0 : 1);

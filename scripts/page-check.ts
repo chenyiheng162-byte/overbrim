@@ -21,6 +21,8 @@ try {
     if (mode === "blocked") for (const rpc of RPCS) await ctx.route((u) => u.href.startsWith(rpc), (r) => r.abort());
     if (process.env.CACHE) for (const c of Object.values(DEFAULT_CIRCUIT_MANIFEST as Record<string, Record<string, string>>)) for (const k of ["wasm", "provingKey", "verificationKey"])
       await ctx.route(circuitUrl(c[k])!, async (r) => r.fulfill({ body: Buffer.from(await diskCache(c[k], circuitUrl(c[k])!)), headers: { "access-control-allow-origin": "*" } }));
+    // GitHub now and then refuses one of the circuit files. Here every file is refused once, and the run must still be live.
+    else { const refused = new Set<string>(); await ctx.route((u) => u.pathname.includes("/packages/circuits/build/"), (r) => { const u = r.request().url(); if (refused.has(u)) return r.continue(); refused.add(u); return r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "busy" }); }); }
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -31,10 +33,19 @@ try {
     console.log("   ", await page.textContent("#alone"));
     const button = (await page.locator("#run").boundingBox())!;
     assert.ok(button.y + button.height < 812, `run button is below the first screen at ${button.y}`);
-    if (out) await page.screenshot({ path: `${out}/${mode}-start.png` });
+    if (out) await page.screenshot({ path: `${out}/${mode}-start.png`, fullPage: mode === "blocked" });
     // Bad input is explained, not run.
     await page.fill("#bill", "abc"); assert.match((await page.textContent("#estimate"))!, /plain number/);
-    await page.fill("#bill", "5");
+    // A bill that hardly any real deposit could have paid is pointed out.
+    await page.fill("#bill", "900"); assert.match((await page.textContent("#few"))!, /real deposits ha(s|ve) earned this much so far/);
+    await page.fill("#bill", "5"); assert.match((await page.textContent("#crowd"))!, /^A 5\.00 USDT bill could have been paid from the interest of \d+ of those \d+\.$/);
+    console.log("   ", await page.textContent("#crowd"));
+    // The saved run needs no download and says that it is saved.
+    await page.click("#saved"); await page.waitForSelector("body[data-done=recorded]", { timeout: 10_000 });
+    assert.match((await page.textContent("#now"))!, /^This is our saved run.*Nothing in it was computed just now\.$/);
+    assert.equal(await page.locator("#steps > li").count(), 5);
+    if (out) await page.screenshot({ path: `${out}/${mode}-saved.png` });
+    sent.length = 0;
     const t0 = Date.now();
     await page.click("#run");
     await page.waitForSelector("body[data-done]", { timeout: Number(process.env.WAIT ?? 280) * 1000 });

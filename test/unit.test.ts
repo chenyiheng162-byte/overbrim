@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { daysUntil, decide, depositsThatFit, ONE, savingsNeeded, sharesFor, trailingApr, worth } from "../src/budget.ts";
+import { daysUntil, decide, depositsThatCover, depositsThatFit, earnings, ONE, savingsNeeded, sharesFor, trailingApr, worth } from "../src/budget.ts";
+import { download } from "../src/pool.ts";
 import { SimChain, SimRevert, type SimTx } from "../src/simchain.ts";
 import { appearsIn, parseAmount, usd } from "../src/story.ts";
 
@@ -103,4 +104,22 @@ test("the page's saved run is a complete, passing round", () => {
   const r = JSON.parse(readFileSync(new URL("../web/public/recorded.json", import.meta.url), "utf8"));
   assert.deepEqual(r.steps.map((s: any) => s.id), ["save", "early", "wait", "pay", "cash"]);
   assert.ok(r.steps.every((s: any) => s.checks.length && s.checks.every((c: any) => c.ok)));
+});
+
+test("a circuit file is fetched again, then from the mirror, when GitHub refuses", async () => {
+  const asked: string[] = [];
+  const serve = (good: (host: string, n: number) => boolean) => { asked.length = 0; globalThis.fetch = (async (u: string) => { const { host } = new URL(u); asked.push(host); return good(host, asked.length) ? new Response("file") : new Response("no", { status: 503 }); }) as typeof fetch; };
+  const get = () => download("Qm", "https://github.test/a", undefined, 0).then((b) => new TextDecoder().decode(b));
+  serve((_h, n) => n === 2);
+  assert.equal(await get(), "file"); assert.deepEqual(asked, ["github.test", "github.test"]);
+  serve((h) => h !== "github.test");
+  assert.equal(await get(), "file"); assert.deepEqual(asked, ["github.test", "github.test", "gateway.pinata.cloud"]);
+  serve(() => false);
+  await assert.rejects(get(), /503 from github\.test/); assert.equal(asked.length, 4);
+});
+test("the deposits that could have paid a bill are counted from their interest, not their size", () => {
+  const rate = (11n * ONE) / 10n;
+  const earned = earnings([{ assets: 100n * ONE, shares: 100n * ONE }, { assets: 1100n * ONE, shares: 1000n * ONE }, { assets: 20n * ONE, shares: 20n * ONE }], rate);
+  assert.deepEqual(earned, [10, 2, 0]);
+  assert.deepEqual([1, 2, 5, 11].map((c) => depositsThatCover(c, earned)), [2, 2, 1, 0]);
 });

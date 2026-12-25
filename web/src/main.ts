@@ -1,12 +1,12 @@
-import { readPublicData, Round, type LoadFile, type PublicData } from "../../src/pool.ts";
-import { daysUntil, depositsThatFit, savingsNeeded, SIZES, trailingApr, worth } from "../../src/budget.ts";
+import { download, readPublicData, Round, type LoadFile, type PublicData } from "../../src/pool.ts";
+import { daysUntil, depositsThatCover, depositsThatFit, earnings, FEW, savingsNeeded, SIZES, trailingApr, worth } from "../../src/budget.ts";
 import { parseAmount, story, TooSlow, usd, type Step } from "../../src/story.ts";
 
 import { walletPart } from "./wallet-ui.ts";
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const el = (tag: string, text = "", cls = "") => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
-interface Facts { apr30: number; rate: number; relayFee: number; deposits: number; alone: number }
+interface Facts { apr30: number; rate: number; relayFee: number; deposits: number; alone: number; earned: number[] }
 interface Recorded extends Facts { time: number; block: number; savings: string; bill: string; steps: Step[] }
 declare const __REPO__: string;
 
@@ -33,7 +33,18 @@ function estimate() {
     line.textContent = `That is ${Math.round(sn).toLocaleString("en-US")} USDT. At the last 30 days' rate (${pct}% a year${live ? "" : ", saved"}), interest covers this bill every ${daysUntil(sn, bn, facts.relayFee, facts.apr30).toLocaleString("en-US")} days. `
       + `Once a month takes ${Math.ceil(savingsNeeded(bn, facts.relayFee, facts.apr30)).toLocaleString("en-US")} USDT.`;
   }
+  showCrowd(Number(b) / 1e18);
   return { s, b };
+}
+/** How many real deposits have earned enough to pay a bill of this size today. */
+const crowd = (bill: number) => (facts ? depositsThatCover(bill + facts.relayFee, facts.earned) : undefined);
+const crowdWarning = (bill: number) => {
+  const n = crowd(bill);
+  return n === undefined || n >= FEW ? "" : `${n === 0 ? "None" : `Only ${n}`} of the ${facts!.deposits} real deposits ${n === 1 ? "has" : "have"} earned this much so far, so a payee who cashes out at once stands out. Smaller bills hide better.`;
+};
+function showCrowd(bill: number) {
+  $("few").textContent = crowdWarning(bill);
+  if (facts) $("crowd").textContent = `A ${usd(parseAmount(String(bill), 0, 1000))} USDT bill could have been paid from the interest of ${crowd(bill)} of those ${facts.deposits}.`;
 }
 function showAlone() {
   if (facts) $("alone").textContent = `${facts.alone} of the ${facts.deposits} USDT savings deposits in the real pool that have not left in public have earned an amount that fits no other deposit${live ? " (counted just now)" : ` (counted ${"24 December 2026"})`}.`;
@@ -67,29 +78,38 @@ const files = new Map<string, Promise<Uint8Array>>();
 const load: LoadFile = (cid, url) => {
   let p = files.get(cid);
   if (!p) files.set(cid, p = (async () => {
-    const r = await fetch(url, { signal: AbortSignal.timeout(300_000) });
-    if (!r.ok || !r.body) throw new Error(`A circuit file did not download (${r.status})`);
-    const total = Number(r.headers.get("content-length")) || 0;
-    const parts: Uint8Array[] = []; let n = 0;
-    for (const reader = r.body.getReader(); ;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value); n += value.length; got.set(cid, [n, Math.max(total, n)]);
-      const all = [...got.values()];
-      $<HTMLProgressElement>("bar").value = all.reduce((a, x) => a + x[0], 0) / all.reduce((a, x) => a + x[1], 0);
-    }
-    const out = new Uint8Array(n); let at = 0;
-    for (const x of parts) { out.set(x, at); at += x.length; }
-    return out;
+    return download(cid, url, async (r) => {
+      const total = Number(r.headers.get("content-length")) || 0;
+      const parts: Uint8Array[] = []; let n = 0;
+      for (const reader = r.body!.getReader(); ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); n += value.length; got.set(cid, [n, Math.max(total, n)]);
+        const all = [...got.values()];
+        $<HTMLProgressElement>("bar").value = all.reduce((a, x) => a + x[0], 0) / all.reduce((a, x) => a + x[1], 0);
+      }
+      const out = new Uint8Array(n); let at = 0;
+      for (const x of parts) { out.set(x, at); at += x.length; }
+      return out;
+    });
   })()), p.catch(() => files.delete(cid));
   return p;
 };
 
+/** Shows the saved run, which `npm run round -- 5000 5 web/public/recorded.json` made. Says why, and that it is saved. */
+async function showSaved(why: string): Promise<Step[]> {
+  const r = await recorded;
+  $("now").textContent = `${why} ${r.savings} ppUSDT and a ${r.bill} USDT bill, from ${new Date(r.time * 1000).toISOString().slice(0, 10)} at block ${r.block.toLocaleString("en-US")}. Nothing in it was computed just now.`;
+  $("steps").replaceChildren(); r.steps.forEach(addStep);
+  drawJar(Number(r.savings).toLocaleString("en-US"), r.steps.at(-1)!.jar);
+  return r.steps;
+}
+const showVerdict = () => { $("verdict").hidden = false; $("verdict").textContent = "Bill paid. Savings whole. The public cannot tell from the payment whose savings paid it."; };
 const CIRCUITS = ["deposit", "transact_1x2", "transact_1x1"];
 async function run(savings: bigint, bill: bigint) {
   const [now, bar, verdict, button] = [$("now"), $<HTMLProgressElement>("bar"), $("verdict"), $<HTMLButtonElement>("run")];
   document.body.removeAttribute("data-done");
-  button.disabled = true; button.textContent = "Running…";
+  button.disabled = $<HTMLButtonElement>("saved").disabled = true; button.textContent = "Running…";
   now.className = ""; verdict.hidden = true; bar.hidden = false; $("steps").replaceChildren(); drawJar(usd(savings, 0));
   if (innerWidth <= 760) document.querySelector(".stage")!.scrollIntoView();
   const say = (t: string) => { now.textContent = `${t}…`; };
@@ -107,19 +127,22 @@ async function run(savings: bigint, bill: bigint) {
     now.className = "bad";
     if (e instanceof TooSlow) { now.textContent = e.message; mode = "too-slow"; }
     else {
-      const r = await recorded;
-      now.textContent = `The live run stopped: ${(e as Error).message.slice(0, 160)}. Below is our saved run instead, ${r.savings} ppUSDT and a ${r.bill} USDT bill, from ${new Date(r.time * 1000).toISOString().slice(0, 10)} at block ${r.block.toLocaleString("en-US")}. Nothing in it was computed just now.`;
-      $("steps").replaceChildren(); done.splice(0, done.length, ...r.steps); r.steps.forEach(addStep);
-      drawJar(Number(r.savings).toLocaleString("en-US"), r.steps.at(-1)!.jar); mode = "recorded";
+      done.splice(0, done.length, ...await showSaved(`The live run stopped: ${(e as Error).message.slice(0, 160)}. Below is our saved run instead,`)); mode = "recorded";
     }
   }
-  if (allOk(done)) { verdict.hidden = false; verdict.textContent = "Bill paid. Savings whole. The public cannot tell from the payment whose savings paid it."; }
-  bar.hidden = true; button.disabled = false; button.textContent = "Run it again";
+  if (allOk(done)) showVerdict();
+  bar.hidden = true; button.disabled = $<HTMLButtonElement>("saved").disabled = false; button.textContent = "Run it again";
   document.body.dataset.done = allOk(done) ? mode : mode === "too-slow" ? mode : "failed";
 }
 
 $("savings").replaceChildren(...SIZES.map((n) => new Option(`${n.toLocaleString("en-US")} ppUSDT`, String(n), n === 5000, n === 5000)));
-walletPart(load);
+walletPart(load, crowdWarning);
+$("saved").addEventListener("click", async () => {
+  $("now").className = ""; $("verdict").hidden = true;
+  if (allOk(await showSaved("This is our saved run, shown at once:"))) showVerdict();
+  if (innerWidth <= 760) document.querySelector(".stage")!.scrollIntoView();
+  document.body.dataset.done = "recorded";
+});
 $("form").addEventListener("submit", (e) => { e.preventDefault(); const v = estimate(); if (v) void run(v.s, v.b); });
 for (const id of ["savings", "bill"]) $(id).addEventListener("input", () => { estimate(); if (!$<HTMLButtonElement>("run").disabled && !document.body.dataset.done) drawJar(Number($<HTMLSelectElement>("savings").value).toLocaleString("en-US")); });
 if (__REPO__) { const a = el("a", "Source code and README") as HTMLAnchorElement; a.href = __REPO__; $("links").append(a, "."); }
@@ -131,7 +154,8 @@ void (async () => {
     const apr = trailingApr(d.rates, 30);
     if (!apr) throw new Error("rate history is too short");
     facts = { apr30: apr, rate: Number(rate) / 1e18, relayFee: Number(d.relayFee) / 1e18, deposits: d.deposits.length,
-      alone: d.deposits.filter((x) => depositsThatFit(worth(x.shares, rate) - x.assets, d.deposits, rate) === 1).length };
+      alone: d.deposits.filter((x) => depositsThatFit(worth(x.shares, rate) - x.assets, d.deposits, rate) === 1).length,
+      earned: earnings(d.deposits, rate) };
     live = true;
   } catch { facts = await recorded; }
   estimate(); showAlone();

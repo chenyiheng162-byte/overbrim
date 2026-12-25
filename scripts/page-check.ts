@@ -1,9 +1,9 @@
-// Drives the built page in headless Chrome: a live run on a desktop, then with every public node blocked on a phone.
+// Drives the built page in headless Chrome: a live run on a desktop, then with every public node and 0xbow's service blocked on a phone.
 // Run `npm run build` first. OUT=dir saves screenshots. ONLY=live|blocked runs one of them. CACHE=1 serves circuits from .cache.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { circuitUrl } from "../src/pool.ts";
+import { ASP_URL, circuitUrl } from "../src/pool.ts";
 import { RPCS } from "../src/simchain.ts";
 import { diskCache } from "./cache.ts";
 import { CHROME, serve } from "./serve.ts";
@@ -18,7 +18,7 @@ try {
     if (process.env.ONLY && process.env.ONLY !== mode) continue;
     const ctx = await browser.newContext({ viewport: { width, height: 812 } });
     const sent: string[] = [];
-    if (mode === "blocked") for (const rpc of RPCS) await ctx.route((u) => u.href.startsWith(rpc), (r) => r.abort());
+    if (mode === "blocked") for (const host of [...RPCS, ASP_URL]) await ctx.route((u) => u.href.startsWith(host), (r) => r.abort());
     if (process.env.CACHE) for (const c of Object.values(DEFAULT_CIRCUIT_MANIFEST as Record<string, Record<string, string>>)) for (const k of ["wasm", "provingKey", "verificationKey"])
       await ctx.route(circuitUrl(c[k])!, async (r) => r.fulfill({ body: Buffer.from(await diskCache(c[k], circuitUrl(c[k])!)), headers: { "access-control-allow-origin": "*" } }));
     // GitHub now and then refuses one of the circuit files. Here every file is refused once, and the run must still be live.
@@ -40,6 +40,12 @@ try {
     await page.fill("#bill", "900"); assert.match((await page.textContent("#few"))!, /real deposits ha(s|ve) earned this much so far/);
     await page.fill("#bill", "5"); assert.match((await page.textContent("#crowd"))!, /^A 5\.00 USDT bill could have been paid from the interest of \d+ of those \d+\.$/);
     console.log("   ", await page.textContent("#crowd"));
+    // Saved figures carry the day they were taken, and a warning does not outlive the bill it was about.
+    const day = new Date(JSON.parse(readFileSync("web/public/recorded.json", "utf8")).time * 1000).getUTCDate();
+    assert.match((await page.textContent("#alone"))!, mode === "live" ? /\(counted just now\)/ : new RegExp(`\\(counted ${day} December 2026\\)`));
+    await page.fill("#bill", "900"); await page.fill("#bill", "abc"); assert.equal(await page.textContent("#few"), ""); await page.fill("#bill", "5");
+    // The video link works.
+    assert.equal(await page.evaluate(async () => (await fetch((document.querySelector(".links a") as HTMLAnchorElement).href)).headers.get("content-type")), "video/mp4");
     // The saved run needs no download and says that it is saved.
     await page.click("#saved"); await page.waitForSelector("body[data-done=recorded]", { timeout: 10_000 });
     assert.match((await page.textContent("#now"))!, /^This is our saved run.*Nothing in it was computed just now\.$/);

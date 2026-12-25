@@ -31,7 +31,7 @@ Open the page and press **Run it, no wallet**. **Show a saved run** shows an ear
 4. **Pay.** The relayer's address submits the private transfer. The page then searches that transaction's input and logs for the saver, the payee, the bill and the savings, and checks that the savings are still whole.
 5. **Cash out.** The payee finds the payment by scanning, then withdraws plain USDT.
 
-The first run downloads about 45 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop at full load, download included, the page needed about two and a half minutes. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; the SDK's checksum is applied either way. If a service is down, the page says so and shows the saved run, labelled as saved.
+The first run downloads about 45 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop under heavy load, download included, the page needed 22 seconds in one run and about two and a half minutes in another. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; the SDK's checksum is applied either way. If a service is down, the page says so and shows the saved run, labelled as saved.
 
 ```sh
 npm ci                        # Node 22 or newer
@@ -56,7 +56,7 @@ It refuses, before any money moves, wallets that sign the same message different
 npm test                      # 14 offline tests
 npm run test:live             # needs the internet: the demo round, forged payments, and the wallet code end to end
 npm run build
-npm run page-check            # the built demo in headless Chrome: live with every circuit file refused once, then with every node blocked
+npm run page-check            # the built demo in headless Chrome: live with every circuit file refused once, then with every node and 0xbow's service blocked
 npm run wallet-check          # the built wallet part in headless Chrome: a saver and a payee, each with a wallet
 npm run connect-check         # an empty account against the real 0xbow service, relayer and node, read-only
 ```

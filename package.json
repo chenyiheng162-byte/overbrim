@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite web",
-    "build": "vite build web",
+    "build": "vite build web && cp docs/overbrim-demo.mp4 web/dist/",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/unit.test.ts",
     "test:live": "node --import tsx --test --test-force-exit --test-concurrency=1 test/live.test.ts test/wallet.test.ts",

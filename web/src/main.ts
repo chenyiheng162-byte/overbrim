@@ -20,13 +20,15 @@ const freshData = () => {
 };
 let facts: Facts | undefined;
 let live = false;
+/** The day the saved figures were taken, for when they stand in for live ones. */
+let savedOn = "";
 
 function estimate() {
   const line = $("estimate");
   line.className = "";
   let s: bigint, b: bigint;
   try { s = parseAmount($<HTMLSelectElement>("savings").value, 10, 100_000); b = parseAmount($<HTMLInputElement>("bill").value, 0.01, 1000); }
-  catch (e) { line.textContent = (e as Error).message; line.className = "bad"; return undefined; }
+  catch (e) { line.textContent = (e as Error).message; line.className = "bad"; $("few").textContent = ""; return undefined; }
   if (facts) {
     const [sn, bn] = [(Number(s) / 1e18) * facts.rate, Number(b) / 1e18];
     const pct = (facts.apr30 * 100).toFixed(2);
@@ -47,7 +49,7 @@ function showCrowd(bill: number) {
   if (facts) $("crowd").textContent = `A ${usd(parseAmount(String(bill), 0, 1000))} USDT bill could have been paid from the interest of ${crowd(bill)} of those ${facts.deposits}.`;
 }
 function showAlone() {
-  if (facts) $("alone").textContent = `${facts.alone} of the ${facts.deposits} USDT savings deposits in the real pool that have not left in public have earned an amount that fits no other deposit${live ? " (counted just now)" : ` (counted ${"24 December 2026"})`}.`;
+  if (facts) $("alone").textContent = `${facts.alone} of the ${facts.deposits} USDT savings deposits in the real pool that have not left in public have earned an amount that fits no other deposit${live ? " (counted just now)" : ` (counted ${savedOn})`}.`;
 }
 
 function drawJar(savings: string, jar?: Step["jar"]) {
@@ -157,7 +159,7 @@ void (async () => {
       alone: d.deposits.filter((x) => depositsThatFit(worth(x.shares, rate) - x.assets, d.deposits, rate) === 1).length,
       earned: earnings(d.deposits, rate) };
     live = true;
-  } catch { facts = await recorded; }
+  } catch { const r = await recorded; facts = r; savedOn = new Date(r.time * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); }
   estimate(); showAlone();
   document.body.dataset.ready = live ? "live" : "saved";
 })();

@@ -53,21 +53,57 @@ export function circuitUrl(cid: string): string | undefined {
 export type LoadFile = (cid: string, url: string) => Promise<Uint8Array>;
 /** The same file by its content hash. The IPFS gateway is the SDK's own default; every file is still checked against the SDK's checksum. */
 const mirrorUrl = (cid: string) => `https://gateway.pinata.cloud/ipfs/${cid}`;
-/** Downloads a circuit file: GitHub, GitHub again, the mirror, GitHub a last time. GitHub now and then answers 503 for one file out of nine. */
-export async function download(cid: string, url: string, take = async (r: Response) => new Uint8Array(await r.arrayBuffer()), pause = 1000): Promise<Uint8Array> {
-  let last: unknown;
-  for (const [i, from] of [url, url, mirrorUrl(cid), url].entries()) {
-    if (i) await new Promise((r) => setTimeout(r, pause));
-    try {
-      const r = await fetch(from, { signal: AbortSignal.timeout(300_000) });
-      if (!r.ok || !r.body) throw new Error(`A circuit file did not download (${r.status} from ${new URL(from).host})`);
-      return await take(r);
-    } catch (e) {
+class Stalled extends Error {}
+/** When each host last sent anything. Files that share a connection may be served one after another, so a file that waits its turn is not stuck. */
+const heard = new Map<string, number>();
+/** Waits for `p`, unless the host sends nothing at all, for this file or another, for `quiet` ms. */
+async function unlessSilent<T>(p: Promise<T>, host: string, quiet: number): Promise<T> {
+  const since = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<never>((_, no) => {
+    const look = () => {
+      const left = Math.max(since, heard.get(host) ?? 0) + quiet - Date.now();
+      if (left > 0) timer = setTimeout(look, left); else no(new Stalled(`${host} stopped sending a circuit file`));
+    };
+    look();
+  });
+  try { const got = await Promise.race([p, silence]); heard.set(host, Date.now()); return got; } finally { clearTimeout(timer); }
+}
+/** One try at one host, from the first connection to the last byte. */
+async function fetchFile(url: string, onBytes: (n: number, total: number) => void, quiet: number): Promise<Uint8Array> {
+  const { host } = new URL(url), stop = new AbortController();
+  const limit = setTimeout(() => stop.abort(new DOMException("A circuit file took more than five minutes", "TimeoutError")), 300_000);
+  try {
+    const r = await unlessSilent(fetch(url, { signal: stop.signal }), host, quiet);
+    if (!r.ok || !r.body) throw new Error(`A circuit file did not download (${r.status} from ${host})`);
+    const total = Number(r.headers.get("content-length")) || 0, parts: Uint8Array[] = [], reader = r.body.getReader();
+    let n = 0;
+    for (;;) {
+      const { done, value } = await unlessSilent(reader.read(), host, quiet);
+      if (done) break;
+      parts.push(value); n += value.length; onBytes(n, total);
+    }
+    const out = new Uint8Array(n); let at = 0;
+    for (const x of parts) { out.set(x, at); at += x.length; }
+    return out;
+  } catch (e) { stop.abort(); throw e; } finally { clearTimeout(limit); }
+}
+/**
+ * Downloads a circuit file: GitHub, GitHub again, the mirror, GitHub a last time. GitHub now and then answers 503 for one
+ * file out of nine; that is worth asking again. A host that does not answer, or goes silent, is left for the other at once.
+ */
+export async function download(cid: string, url: string, onBytes: (n: number, total: number) => void = () => {}, pause = 1000, quiet = 15_000): Promise<Uint8Array> {
+  const from = [url, url, mirrorUrl(cid), url];
+  for (let first = true; ; first = false) {
+    const at = from.shift()!;
+    if (!first) await new Promise((r) => setTimeout(r, pause));
+    try { return await fetchFile(at, onBytes, quiet); }
+    catch (e) {
       if ((e as Error).name === "TimeoutError") throw e; // five minutes were not enough; a second try would not be quicker
-      last = e;
+      if (e instanceof Stalled) while (from[0] === at) from.shift();
+      if (!from.length) throw e;
     }
   }
-  throw last;
 }
 const sha256 = async (b: Uint8Array) => toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)));
 

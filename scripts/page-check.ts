@@ -1,4 +1,4 @@
-// Drives the built page in headless Chrome: a live run on a desktop, then with every public node and 0xbow's service blocked on a phone.
+// Drives the built page in headless Chrome: the hands-on part, then a live run on a desktop, then with every public node and 0xbow's service blocked on a phone.
 // Run `npm run build` first. OUT=dir saves screenshots. ONLY=live|blocked runs one of them. CACHE=1 serves circuits from .cache.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -24,18 +24,29 @@ try {
     // GitHub now and then refuses one of the circuit files. Here every file is refused once, and the run must still be live.
     else { const refused = new Set<string>(); await ctx.route((u) => u.pathname.includes("/packages/circuits/build/"), (r) => { const u = r.request().url(); if (refused.has(u)) return r.continue(); refused.add(u); return r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "busy" }); }); }
     const page = await ctx.newPage();
+    page.setDefaultTimeout(180_000); // a busy machine is slow, not wrong
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) => { const m = r.postDataJSON?.bind(r); if (r.method() === "POST") try { sent.push(m?.()?.method ?? new URL(r.url()).pathname); } catch { sent.push("?"); } });
     await page.goto(site.url);
     await page.waitForSelector("body[data-ready]", { timeout: 60_000 });
-    console.log(`${mode}: ready (${await page.getAttribute("body", "data-ready")}): ${await page.textContent("#estimate")}`);
+    console.log(`${mode}: ready (${await page.getAttribute("body", "data-ready")}): ${await page.textContent("#basis")}`);
     console.log("   ", await page.textContent("#alone"));
-    const button = (await page.locator("#run").boundingBox())!;
-    assert.ok(button.y + button.height < 812, `run button is below the first screen at ${button.y}`);
+    for (const id of ["#pay", "#wait"]) { const b = (await page.locator(id).boundingBox())!; assert.ok(b.y + b.height < 812, `${id} is below the first screen at ${b.y}`); }
     if (out) await page.screenshot({ path: `${out}/${mode}-start.png`, fullPage: mode === "blocked" });
     // Bad input is explained, not run.
-    await page.fill("#bill", "abc"); assert.match((await page.textContent("#estimate"))!, /plain number/);
+    await page.fill("#bill", "abc"); assert.match((await page.textContent("#said"))!, /plain number/);
+    // The reader plays the saver: refused, wait, paid, refused again. No download, no wallet.
+    await page.fill("#bill", "5"); await page.selectOption("#savings", "1000"); await page.selectOption("#savings", "5000");
+    const press = async (id: string, want: RegExp) => { await page.click(id); const said = `${await page.textContent("#said")} ${await page.textContent("#seen")}`; console.log("   ", said); assert.match(said, want); };
+    await press("#pay", /^Day 0: refused\..*would take 5\.\d\d USDT out of your savings/);
+    if (out) await page.screenshot({ path: `${out}/${mode}-refused.png` });
+    // One wait is enough, whatever the rate is today: the button says how many days.
+    assert.match((await page.textContent("#wait"))!, /^Wait \d+ days$/);
+    await press("#wait", /^Day \d+\. The interest is/); await page.click("#pay");
+    assert.match((await page.textContent("#said"))!, /^Day \d+: paid from the interest\.$/);
+    if (out) await page.screenshot({ path: `${out}/${mode}-paid.png` });
+    await press("#pay", /: refused\./);
     // A bill that hardly any real deposit could have paid is pointed out.
     await page.fill("#bill", "900"); assert.match((await page.textContent("#few"))!, /real deposits ha(s|ve) earned this much so far/);
     await page.fill("#bill", "5"); assert.match((await page.textContent("#crowd"))!, /^A 5\.00 USDT bill could have been paid from the interest of \d+ of those \d+\.$/);
@@ -46,11 +57,23 @@ try {
     await page.fill("#bill", "900"); await page.fill("#bill", "abc"); assert.equal(await page.textContent("#few"), ""); await page.fill("#bill", "5");
     // The video link works.
     assert.equal(await page.evaluate(async () => (await fetch((document.querySelector(".links a") as HTMLAnchorElement).href)).headers.get("content-type")), "video/mp4");
+    // A bill that could never be paid is turned away before anything is downloaded.
+    const before = sent.length;
+    await page.selectOption("#savings", "10"); await page.click("#run");
+    assert.match((await page.textContent("#cannot"))!, /^Not started\. The interest on 10 ppUSDT would need more than two years/);
+    assert.equal(await page.isVisible("#stage"), false); assert.equal(sent.length, before);
+    if (out) await page.locator("#proof").screenshot({ path: `${out}/${mode}-cannot.png` });
+    await page.selectOption("#savings", "5000"); assert.equal(await page.textContent("#cannot"), "");
     // The saved run needs no download and says that it is saved.
     await page.click("#saved"); await page.waitForSelector("body[data-done=recorded]", { timeout: 10_000 });
     assert.match((await page.textContent("#now"))!, /^This is our saved run.*Nothing in it was computed just now\.$/);
+    assert.equal(await page.locator("#steps .stamp").count(), 5);
     assert.equal(await page.locator("#steps > li").count(), 5);
     if (out) await page.screenshot({ path: `${out}/${mode}-saved.png` });
+    sent.length = 0;
+    // A live run can be left for the saved one, and does not write over it afterwards.
+    await page.click("#run"); if (mode === "live") { await page.waitForTimeout(500); await page.click("#leave button"); } else await page.click("#saved"); await page.waitForTimeout(mode === "live" ? 8000 : 1000);
+    assert.match((await page.textContent("#now"))!, /^This is our saved run/); assert.equal(await page.locator("#steps .stamp").count(), 5);
     sent.length = 0;
     const t0 = Date.now();
     await page.click("#run");
@@ -59,6 +82,7 @@ try {
     assert.equal(await page.getAttribute("body", "data-done"), want);
     assert.equal(await page.locator("#steps > li").count(), 5);
     assert.equal(await page.locator("#steps .bad").count(), 0);
+    assert.equal(await page.locator("#steps .stamp").count(), mode === "live" ? 0 : 5);
     if (mode === "live") {
       // The promise on the page: nothing is broadcast.
       assert.ok(sent.includes("eth_simulateV1"));

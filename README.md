@@ -2,13 +2,20 @@
 
 **Pay bills from the interest. Keep the savings whole and the payment private.**
 
-[Live page, no wallet](https://chenyiheng162-byte.github.io/overbrim/) · [90-second video](https://chenyiheng162-byte.github.io/overbrim/overbrim-demo.mp4) · Privacy Pools track, BNB Chain Privacy Hackathon
+[Live page, no wallet](https://chenyiheng162-byte.github.io/overbrim/) · [80-second video](https://chenyiheng162-byte.github.io/overbrim/overbrim-demo.mp4) · Privacy Pools track, BNB Chain Privacy Hackathon
 
 A club, a small DAO or an open-source project often keeps a reserve and pays a hosting bill or a stipend from it. Paid from a public wallet, every bill shows the whole reserve to the payee and to everyone else. Overbrim keeps the reserve as USDT in Privacy Pools v2, where 0xbow's ppUSDT wrapper lends it on Aave v3. Once the interest covers the next bill, it pays that bill privately. If a bill would dip into the savings, it refuses.
 
-The page has two parts:
+## Three minutes, no wallet
 
-- **A demo that needs no wallet.** It runs 0xbow's official v2 contracts on BNB Chain mainnet, at the current block, through a public node's `eth_simulateV1`. The proofs are real and made in your browser. The money is not, and nothing is broadcast.
+1. Open the [page](https://chenyiheng162-byte.github.io/overbrim/). You are the saver. Press **Pay the bill**: refused, because there is no interest yet.
+2. Press **Wait** (the button says how many days the interest needs at the last 30 days' rate), then **Pay the bill** again: paid, and the savings are still whole. Press it once more: refused. Change the bill or the savings and try to break the rule.
+3. Press **Run it, no wallet** to put the same bill through 0xbow's real contracts, with real proofs, in a simulation. Or press **Show a saved run**, which opens at once and carries its date on every step.
+
+The page has three parts:
+
+- **The rule, by hand.** Steps 1 and 2. This is arithmetic: the app's own rule at the real exchange rate, moved forward at the last 30 days' rate. It needs no download, and nothing is proved or sent.
+- **A demo on the real contracts.** It runs 0xbow's official v2 contracts on BNB Chain mainnet, at the current block, through a public node's `eth_simulateV1`. The proofs are real and made in your browser. The money is not, and nothing is broadcast.
 - **The app, with your own wallet and real money.** It uses 0xbow's own screening service and relayer.
 
 > **We have not moved real money with it.** The wallet part is tested only against a simulated chain (see [Tests](#tests)). Start with the smallest size, about 10 USDT. AI-assisted build. Unofficial, not affiliated with 0xbow.
@@ -21,9 +28,9 @@ So with Overbrim the saver never withdraws to pay a bill. The bill is paid insid
 
 One clue remains. When the payee cashes out, the amount becomes public, and somebody who knows that the payer uses Overbrim can rule out every deposit that has not earned that much yet. On 25 December 2026 a 5 USDT bill could have been paid from the interest of 11 of the 103 deposits, a 1 USDT bill from 27, a 50 USDT bill from none. The page counts this for your bill, and warns before you pay when fewer than five are left. Somebody who does not know that can rule out almost nobody: all 103 are larger than the bill. Like the count above, this takes every deposit as untouched.
 
-## Try the demo
+## What a run on the real contracts does
 
-Open the page and press **Run it, no wallet**. **Show a saved run** shows an earlier one at once, without the download. A run takes five steps:
+A run takes five steps:
 
 1. **Save.** A new throwaway key buys 5,000 ppUSDT with test USDT through `PPRouter`.
 2. **Pay too early.** The bill is refused, because there is no interest yet.
@@ -31,7 +38,7 @@ Open the page and press **Run it, no wallet**. **Show a saved run** shows an ear
 4. **Pay.** The relayer's address submits the private transfer. The page then searches that transaction's input and logs for the saver, the payee, the bill and the savings, and checks that the savings are still whole.
 5. **Cash out.** The payee finds the payment by scanning, then withdraws plain USDT.
 
-The first run downloads about 45 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop under heavy load, download included, the page needed 22 seconds in one run and about two and a half minutes in another. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; the SDK's checksum is applied either way. If a service is down, the page says so and shows the saved run, labelled as saved.
+The first run downloads about 47 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop under heavy load, download included, the page has needed anything from 22 seconds to over six minutes. The page counts the seconds and the megabytes, and you can switch to the saved run at any time. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; a host that sends nothing for 15 seconds is left for the mirror at once. The SDK's checksum is applied either way. If a service is down, the page says so and shows the saved run, labelled as saved. A bill the interest could never cover is turned away before anything is downloaded.
 
 ```sh
 npm ci                        # Node 22 or newer
@@ -53,10 +60,10 @@ It refuses, before any money moves, wallets that sign the same message different
 ## Tests
 
 ```sh
-npm test                      # 14 offline tests
+npm test                      # 18 offline tests
 npm run test:live             # needs the internet: the demo round, forged payments, and the wallet code end to end
 npm run build
-npm run page-check            # the built demo in headless Chrome: live with every circuit file refused once, then with every node and 0xbow's service blocked
+npm run page-check            # the built page in headless Chrome: refused, wait, paid by hand; then live with every circuit file refused once, then with every node and 0xbow's service blocked
 npm run wallet-check          # the built wallet part in headless Chrome: a saver and a payee, each with a wallet
 npm run connect-check         # an empty account against the real 0xbow service, relayer and node, read-only
 ```
@@ -89,7 +96,7 @@ The rule itself is small and lives in [`src/budget.ts`](src/budget.ts). ppUSDT h
 - **No real payment yet.** Nobody has used the wallet part with real money, and Privacy Pools has no official BSC testnet deployment to try it on. It has been run in headless Chrome with a stand-in wallet, not with a real wallet extension.
 - **The app keeps the rule, not a contract.** Another app with the same keys could spend the savings.
 - **Each deposit has its own line.** One bill is paid from the interest of one deposit; interest is not pooled across deposits.
-- **The interest is small.** At the last 30 days' rate (1.40% a year on 24 December 2026), a 5 USDT monthly bill needs about 4,370 USDT of savings. A low rate means bills wait.
+- **The interest is small.** At the last 30 days' rate (1.40% a year on 24 December 2026), a 5 USDT monthly bill needs about 4,370 USDT of savings. The rate moves: the 30-day figure was 2.5% in mid-November 2026. A low rate means bills wait longer.
 - **"Whole" is measured in USDT by the wrapper's own rate.** It is not protection against a loss in Aave, ppUSDT or USDT.
 - **Deposits are public:** the address and the amount. So are withdrawals: the payee's cash-out shows the size of the bill, unless they leave it in the pool.
 - **Not hidden from everyone.** 0xbow's screening service can link a payment to its deposit. The relayer sees your network address. The public node running the simulation sees its contents.
@@ -98,7 +105,7 @@ The rule itself is small and lives in [`src/budget.ts`](src/budget.ts). ppUSDT h
 
 ## Layout
 
-`src/budget.ts` the rule · `src/simchain.ts` the simulated chain · `src/pool.ts` SDK calls · `src/story.ts` the five steps and their checks · `src/wallet.ts` the app with a real wallet · `web/` the page · `scripts/` command line, page check, video · `test/`
+`src/budget.ts` the rule · `src/simchain.ts` the simulated chain · `src/pool.ts` SDK calls · `src/play.ts` the hands-on part · `src/story.ts` the five steps and their checks · `src/wallet.ts` the app with a real wallet · `web/` the page · `scripts/` command line, page check, video · `test/`
 
 ## Licences
 

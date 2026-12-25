@@ -4,6 +4,7 @@ import { afterEach, test } from "node:test";
 import { daysUntil, decide, depositsThatCover, depositsThatFit, earnings, ONE, savingsNeeded, sharesFor, trailingApr, worth } from "../src/budget.ts";
 import { download } from "../src/pool.ts";
 import { SimChain, SimRevert, type SimTx } from "../src/simchain.ts";
+import { Play } from "../src/play.ts";
 import { appearsIn, parseAmount, usd } from "../src/story.ts";
 
 const realFetch = globalThis.fetch;
@@ -116,6 +117,46 @@ test("a circuit file is fetched again, then from the mirror, when GitHub refuses
   assert.equal(await get(), "file"); assert.deepEqual(asked, ["github.test", "github.test", "gateway.pinata.cloud"]);
   serve(() => false);
   await assert.rejects(get(), /503 from github\.test/); assert.equal(asked.length, 4);
+});
+test("a circuit download that goes silent moves to the mirror", async () => {
+  const asked: string[] = [];
+  globalThis.fetch = (async (u: string) => { const { host } = new URL(u); asked.push(host); return host === "github.test" ? new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(3)); } })) : new Response("file"); }) as typeof fetch;
+  const seen: number[] = [];
+  assert.equal(new TextDecoder().decode(await download("Qm", "https://github.test/a", (n) => seen.push(n), 0, 20)), "file");
+  assert.deepEqual([asked, seen], [["github.test", "gateway.pinata.cloud"], [3, 4]]);
+});
+test("a host that never answers is left for the mirror, and a file that waits its turn is not", async () => {
+  const asked: string[] = [];
+  globalThis.fetch = ((u: string) => { const { host } = new URL(u); asked.push(host); return host === "silent.test" ? new Promise(() => {}) : Promise.resolve(new Response("file")); }) as typeof fetch;
+  await download("Qm", "https://silent.test/a", () => {}, 0, 20);
+  assert.deepEqual(asked, ["silent.test", "gateway.pinata.cloud"]);
+  // One host sends the first file for 300 ms and only then the second one. Neither is asked for elsewhere.
+  asked.length = 0;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  globalThis.fetch = (async (u: string) => {
+    asked.push(u);
+    return new Response(new ReadableStream({ async start(c) { for (let i = 0; i < 6; i++) { await sleep(50); if (u.endsWith("/a")) c.enqueue(new Uint8Array(1)); } c.enqueue(new Uint8Array(1)); c.close(); } }));
+  }) as typeof fetch;
+  const [a, b] = await Promise.all([download("Qa", "https://busy.test/a", () => {}, 0, 200), download("Qb", "https://busy.test/b", () => {}, 0, 200)]);
+  assert.deepEqual([a.length, b.length, asked.length], [7, 1, 2]);
+});
+test("one wait is enough for the hands-on part at any rate", () => {
+  for (const apr30 of [0.004, 0.0121, 0.0139, 0.025]) {
+    const bill = 5n * ONE, p = new Play({ rate: 1.0064, apr30, relayFee: 0.0228 }, 5000n * ONE);
+    assert.equal(p.pay(bill).kind, "refused");
+    p.wait(p.nextWait(bill));
+    assert.equal(p.pay(bill).kind, "paid", `at ${apr30}`); assert.equal(p.pay(bill).kind, "refused", `at ${apr30}`);
+  }
+});
+test("the hands-on part refuses, says how long to wait, pays then, and refuses the next bill", () => {
+  const bill = 5n * ONE, p = new Play({ rate: 1.0064, apr30: 0.0139, relayFee: 0.0228 }, 5000n * ONE);
+  const no = p.pay(bill);
+  assert.equal(no.kind, "refused"); assert.equal(p.held, 5000n * ONE);
+  p.wait(no.daysMore! - 1); assert.equal(p.pay(bill).kind, "refused");
+  p.wait(1); assert.equal(p.pay(bill).kind, "paid");
+  assert.ok(worth(p.held, p.rateOn(p.day)) >= p.principal);
+  assert.equal(p.pay(bill).kind, "refused"); assert.equal(p.paid, 1);
+  assert.equal(new Play({ rate: 1, apr30: 0.0139, relayFee: 0.02 }, 10n * ONE).pay(bill).daysMore, undefined);
 });
 test("the deposits that could have paid a bill are counted from their interest, not their size", () => {
   const rate = (11n * ONE) / 10n;

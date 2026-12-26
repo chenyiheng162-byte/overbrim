@@ -69,6 +69,8 @@ npm run newcomer-check       # the same part as a first-time visitor: a wallet t
 npm run connect-check         # an empty account against the real 0xbow service, relayer and node, read-only
 ```
 
+The headless checks find Chrome themselves: `CHROME=/path/to/chrome` if you set it, otherwise the usual Linux and macOS install places and a Playwright browser cache (`~/.cache/ms-playwright/*/chrome-linux64/chrome`). Running as root adds `--no-sandbox` automatically. If no Chrome is found, or the one named by `CHROME` does not exist, the check says so and lists where it looked.
+
 - **Forged payments.** One bit of the payment is changed in 17 places (the proof, the notes, the fee, the relayer, the sealed text). The mainnet contracts reject all 17 and accept the original.
 - **The wallet part** runs unchanged against [`test/world.ts`](test/world.ts), which answers its requests from a simulated chain. The contracts, the pool tree and the relayer's signed fee are real. The wallet, screening, the indexer's rows for our deposits and the relayer's submission are stood in for. The round covers: save, refused, pay, recover on a new device, no double payment, a lying relayer, backup, cash out, and leaving without approval.
 

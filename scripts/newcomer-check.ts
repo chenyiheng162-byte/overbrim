@@ -1,7 +1,7 @@
 // The page's real-wallet part as a first-time visitor meets it: a wallet that only knows Ethereum, holds nothing,
 // has approved nothing and may say no. The built page is answered by test/world.ts, so nothing is broadcast.
 import assert from "node:assert/strict";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { DEFAULT_CIRCUIT_MANIFEST } from "@0xbow/privacy-pools-v2-sdk";
 import { parseUnits } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -9,7 +9,8 @@ import { ASP_URL, circuitUrl, RELAYER_URL } from "../src/pool.ts";
 import { READ_RPC } from "../src/wallet.ts";
 import { World } from "../test/world.ts";
 import { diskCache } from "./cache.ts";
-import { CHROME, serve } from "./serve.ts";
+import { launchChrome } from "./chrome.ts";
+import { serve } from "./serve.ts";
 
 const usdt = (n: string) => parseUnits(n, 18);
 const [broke, noGas, saver] = [0, 1, 2].map(() => privateKeyToAccount(generatePrivateKey()));
@@ -17,7 +18,7 @@ const real = globalThis.fetch;
 const world = await World.make({ [broke.address]: 0n, [noGas.address]: usdt("100"), [saver.address]: usdt("200") });
 const undo = world.install();
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--mute-audio", "--disable-gpu"] });
+const browser = await launchChrome();
 const failures: string[] = [];
 const expect = (what: string, ok: boolean, saw: string) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}\n       saw: ${saw.slice(0, 230)}`); if (!ok) failures.push(what); };
 

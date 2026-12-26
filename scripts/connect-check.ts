@@ -1,12 +1,12 @@
 // The wallet part against the real services, read-only: a throwaway empty account connects, writes a request and checks it.
 // Shows that a browser may talk to 0xbow's service, the relayer and the public node directly. Any transaction is refused.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { CHROME, serve } from "./serve.ts";
+import { launchChrome } from "./chrome.ts";
+import { serve } from "./serve.ts";
 const me = privateKeyToAccount(generatePrivateKey());
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--mute-audio", "--disable-gpu"] });
+const browser = await launchChrome();
 try {
   const page = await browser.newPage(), failed: string[] = [];
   page.on("requestfailed", (r) => failed.push(`${r.method()} ${r.url().slice(0, 120)} ${r.failure()?.errorText}`));

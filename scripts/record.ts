@@ -4,15 +4,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { chromium } from "playwright-core";
 import { DEFAULT_CIRCUIT_MANIFEST } from "@0xbow/privacy-pools-v2-sdk";
 import { circuitUrl } from "../src/pool.ts";
 import { diskCache } from "./cache.ts";
-import { CHROME, serve } from "./serve.ts";
+import { launchChrome } from "./chrome.ts";
+import { serve } from "./serve.ts";
 const out = process.env.OUT ?? new URL("../docs", import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--mute-audio", "--disable-gpu"] });
+const browser = await launchChrome();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 for (const c of Object.values(DEFAULT_CIRCUIT_MANIFEST as Record<string, Record<string, string>>)) for (const k of ["wasm", "provingKey", "verificationKey"])
   await ctx.route(circuitUrl(c[k])!, async (r) => r.fulfill({ body: Buffer.from(await diskCache(c[k], circuitUrl(c[k])!)), headers: { "access-control-allow-origin": "*" } }));

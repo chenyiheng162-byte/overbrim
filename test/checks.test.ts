@@ -1,6 +1,7 @@
 // Offline tests for the check scripts and the page's own wording: the parts a
 // judge on another machine meets first.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { chromeArgs, chromeCandidates, findChrome } from "../scripts/chrome.ts";
 import { countVerdict, doneVerdict } from "../scripts/live-count.ts";
@@ -67,4 +68,32 @@ test("a failure is one clause, so no sentence about it ends with a double full s
   assert.equal(failureReason(""), "something went wrong");
   for (const why of ["HTTP request failed.", "Boom.", "Boom.."])
     assert.ok(!`That did not work: ${failureReason(why)}. Nothing was sent.`.includes(".."), why);
+});
+
+const page = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+const css = readFileSync(new URL("../web/src/style.css", import.meta.url), "utf8");
+
+test("the first screen states the quantified bounds and the cost", () => {
+  const bounds = page.match(/<p class="bounds">([\s\S]*?)<\/p>/)?.[1] ?? "";
+  assert.match(bounds, /about 103 savings deposits/);
+  assert.match(bounds, /only 11 had earned enough interest to pay a 5 USDT bill/);
+  assert.match(bounds, /hidden from the public, not from 0xbow's screening, which can link it to its deposit/);
+  assert.match(bounds, /about 4,400 USDT of savings/);
+  assert.match(bounds, /25 December 2026/);
+  assert.match(bounds, /last 30 days' rate \(1\.39% a year\)/);
+  // It sits in the header, before the hands-on part: the first screen, not a footnote.
+  assert.ok(page.indexOf('class="bounds"') < page.indexOf('id="play"'));
+});
+
+test("the wallet part carries a visible not-tested-with-real-money badge", () => {
+  assert.match(page, /<p class="untested"><span class="badge">Not tested with real money<\/span>/);
+  assert.match(css, /\.untested\{[^}]*border:/);
+  assert.match(css, /\.badge\{[^}]*font-weight:700/);
+});
+
+test("jar labels are enlarged on small screens", () => {
+  const small = css.match(/@media \(max-width:760px\)\{[^}]*#play\{[\s\S]*?\}\}/)?.[0] ?? "";
+  assert.match(small, /#play figure\{max-width:185px/);
+  assert.match(small, /svg text\{font-size:18px\}/);
+  assert.match(small, /svg \.sub\{font-size:15px\}/);
 });

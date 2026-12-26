@@ -15,4 +15,3 @@ export async function serve() {
   await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
   return { url: `http://127.0.0.1:${(site.address() as { port: number }).port}/`, close: () => { site.closeAllConnections(); site.close(); } };
 }
-export const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

@@ -2,17 +2,17 @@
 // Run `npm run build` first. OUT=dir saves screenshots. ONLY=live|blocked runs one of them. CACHE=1 serves circuits from .cache.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
-import { chromium } from "playwright-core";
 import { ASP_URL, circuitUrl } from "../src/pool.ts";
 import { RPCS } from "../src/simchain.ts";
 import { diskCache } from "./cache.ts";
-import { CHROME, serve } from "./serve.ts";
+import { launchChrome } from "./chrome.ts";
+import { serve } from "./serve.ts";
 import { DEFAULT_CIRCUIT_MANIFEST } from "@0xbow/privacy-pools-v2-sdk";
 
 const out = process.env.OUT;
 if (out) mkdirSync(out, { recursive: true });
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--mute-audio", "--disable-gpu"] });
+const browser = await launchChrome();
 try {
   for (const [mode, width, want] of [["live", 1280, "live"], ["blocked", 375, "recorded"]] as const) {
     if (process.env.ONLY && process.env.ONLY !== mode) continue;

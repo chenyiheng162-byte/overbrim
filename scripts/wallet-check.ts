@@ -2,7 +2,7 @@
 // The built page is not changed. Its requests and its wallet are answered by test/world.ts, so nothing is broadcast.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { DEFAULT_CIRCUIT_MANIFEST } from "@0xbow/privacy-pools-v2-sdk";
 import { parseUnits } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
@@ -10,7 +10,8 @@ import { ASP_URL, circuitUrl, RELAYER_URL } from "../src/pool.ts";
 import { Account, READ_RPC } from "../src/wallet.ts";
 import { World } from "../test/world.ts";
 import { diskCache } from "./cache.ts";
-import { CHROME, serve } from "./serve.ts";
+import { launchChrome } from "./chrome.ts";
+import { serve } from "./serve.ts";
 
 const out = process.env.OUT;
 if (out) mkdirSync(out, { recursive: true });
@@ -19,7 +20,7 @@ const real = globalThis.fetch;
 const world = await World.make({ [saver.address]: parseUnits("6000", 18), [payee.address]: 0n });
 const undo = world.install();
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--mute-audio", "--disable-gpu"] });
+const browser = await launchChrome();
 const errors: string[] = [];
 async function visit(who: PrivateKeyAccount, width: number): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 812 }, acceptDownloads: true });

@@ -1,7 +1,7 @@
 import { download, readPublicData, Round, type LoadFile, type PublicData } from "../../src/pool.ts";
 import { depositsThatCover, depositsThatFit, earnings, FEW, savingsNeeded, SIZES, trailingApr, worth } from "../../src/budget.ts";
 import { Play } from "../../src/play.ts";
-import { parseAmount, story, TooSlow, usd, type Step } from "../../src/story.ts";
+import { failureReason, parseAmount, story, TooSlow, usd, type Step } from "../../src/story.ts";
 
 import { walletPart } from "./wallet-ui.ts";
 
@@ -169,7 +169,7 @@ async function run(savings: bigint, bill: bigint) {
     now.className = "bad";
     if (e instanceof TooSlow) { now.textContent = e.message; mode = "too-slow"; }
     else {
-      done.splice(0, done.length, ...await showSaved(`The live run stopped: ${/^(Failed to fetch|Load failed|NetworkError)/.test((e as Error).message) ? "a public service did not answer" : (e as Error).message.slice(0, 160)}. Below is our saved run instead,`)); mode = "recorded";
+      done.splice(0, done.length, ...await showSaved(`The live run stopped: ${failureReason((e as Error).message)}. Below is our saved run instead,`)); mode = "recorded";
     }
   } finally { clearInterval(clock); }
   if (allOk(done)) showVerdict();

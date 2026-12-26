@@ -3,7 +3,7 @@ import { parseUnits } from "viem";
 import { SIZES } from "../../src/budget.ts";
 import type { LoadFile } from "../../src/pool.ts";
 import { Account, Refused, type Bill, type Holding, type Provider } from "../../src/wallet.ts";
-import { parseAmount, usd } from "../../src/story.ts";
+import { failureReason, parseAmount, usd } from "../../src/story.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const STATE = { ready: "ready", screening: "waiting for 0xbow's screening", declined: "declined by 0xbow's screening" };
@@ -31,7 +31,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
         : declined ? (sent > before ? `You declined in the wallet. ${sent - before} earlier transaction${sent - before === 1 ? " was" : "s were"} already sent. Press Refresh to see where your money is.` : "You declined in the wallet. Nothing was sent.")
         : e?.code === -32002 ? "Your wallet already has a request waiting. Open the wallet, answer it, then try again."
         : "";
-      const said = /HTTP request failed|Failed to fetch|Load failed|NetworkError|timed? ?out|took too long| answered \d{3}/i.test(why) ? "a public service did not answer" : why.slice(0, 200).replace(/\.+$/, "");
+      const said = failureReason(why);
       line.textContent = known || `That did not work: ${said}. ${account ? "Press Refresh to see where your money is before trying again." : "Nothing was sent. Try connecting again in a minute."}`;
     } finally { document.querySelectorAll<HTMLButtonElement>("#wallet button").forEach((b) => { b.disabled = false; }); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
   }

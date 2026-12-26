@@ -93,7 +93,7 @@ test("the wallet part carries a visible not-tested-with-real-money badge", () =>
 
 test("jar labels are enlarged on small screens", () => {
   const small = css.match(/@media \(max-width:760px\)\{[^}]*#play\{[\s\S]*?\}\}/)?.[0] ?? "";
-  assert.match(small, /#play figure\{max-width:185px/);
+  assert.match(small, /#play figure\{max-width:165px/);
   assert.match(small, /svg text\{font-size:18px\}/);
   assert.match(small, /svg \.sub\{font-size:15px\}/);
 });

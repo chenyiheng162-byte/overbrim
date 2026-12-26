@@ -88,6 +88,9 @@ try {
       const s = await press(v.page, "#w-save");
       expect("empty wallet saves: plain reason, one signature, nothing sent", /needs about/.test(s) && v.sent() === 0, s);
       expect("375 px wide, connected", await wide(v.page), "scrollWidth");
+      await v.page.fill("#w-amount", "abc");
+      const a = await press(v.page, "#w-ask");
+      expect("payee types a bad amount: only says what to type", /plain number/.test(a) && !/money|did not work/.test(a), a);
     } }
   { const v = await visit(noGas, { bnb: 1_000_000_000n, chain: "0x38" }); await press(v.page, "#w-connect");
     const said = await press(v.page, "#w-save");

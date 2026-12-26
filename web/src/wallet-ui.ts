@@ -102,7 +102,8 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
   });
 
   $("w-ask").onclick = () => void busy(async () => {
-    const amount = parseAmount($<HTMLInputElement>("w-amount").value, 0.01, 1000);
+    let amount: bigint;
+    try { amount = parseAmount($<HTMLInputElement>("w-amount").value, 0.01, 1000); } catch (e) { throw new Refused((e as Error).message); } // a typo, not money at risk
     say("Writing the request");
     $<HTMLTextAreaElement>("w-request").value = await account!.request(amount);
     $("w-made").hidden = false;

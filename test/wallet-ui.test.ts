@@ -1,0 +1,83 @@
+// The wallet part's buttons, with a stand-in page and account. No browser and no network.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Account } from "../src/wallet.ts";
+import { walletPart } from "../web/src/wallet-ui.ts";
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const E18 = 10n ** 18n;
+
+/** Just enough of an element for the wallet part. */
+function element(): any {
+  return { value: "", textContent: "", className: "", hidden: false, disabled: false, dataset: {}, append() {}, replaceChildren() {}, scrollIntoView() {} };
+}
+
+/** Opens the wallet part with a fake account whose methods are `over`, and returns the page. */
+async function page(over: Record<string, unknown>) {
+  const els = new Map<string, any>();
+  const $ = (id: string) => els.get(id) ?? els.set(id, element()).get(id);
+  Object.assign(globalThis, {
+    document: { getElementById: $, createElement: element, querySelectorAll: () => [], body: element() },
+    window: { ethereum: { request: async () => null } },
+    Option: class {},
+  });
+  const holding = { commitment: "0x1", label: "0x1", shares: 100n * E18, worth: 100n * E18, state: "ready", putIn: 90n * E18, spare: 10n * E18 };
+  const account = {
+    address: "0x0000000000000000000000000000000000000001",
+    holdings: async () => [holding], funds: async () => ({ usdt: 0n, bnb: 0n }), wrapped: async () => 0n,
+    readBill: async (raw: string) => ({ tag: "0x2", shares: E18, worth: E18, raw: raw.trim() }),
+    check: async () => ({ ok: true, bill: E18, fee: 0n, spare: 10n * E18, short: 0n }),
+    ...over,
+  };
+  const open = Account.open;
+  Account.open = async () => account as never;
+  walletPart((() => {}) as never, () => "");
+  const press = async (id: string) => { $(id).onclick(); for (let i = 0; i < 5; i++) await tick(); };
+  await press("w-connect");
+  Account.open = open;
+  return { $, press };
+}
+
+test("a request edited while it is being checked cannot be paid", async () => {
+  let answer!: () => void;
+  const held = new Promise<void>((r) => { answer = r; });
+  const { $, press } = await page({ check: async () => { await held; return { ok: true, bill: E18, fee: 0n, spare: 10n * E18, short: 0n }; } });
+  $("w-bill").value = "the first request";
+  await press("w-check");
+  $("w-bill").value = "another request";
+  $("w-bill").oninput();
+  answer();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal($("w-pay").hidden, true);
+  assert.match($("w-now").textContent, /changed while it was being checked/);
+});
+
+test("an amount edited while the request is being written does not show the old request", async () => {
+  let answer!: () => void;
+  const held = new Promise<void>((r) => { answer = r; });
+  const { $, press } = await page({ request: async () => { await held; return "a request for 5"; } });
+  $("w-made").hidden = true;
+  $("w-amount").value = "5";
+  await press("w-ask");
+  $("w-amount").value = "50";
+  $("w-amount").oninput();
+  answer();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal($("w-made").hidden, true);
+  assert.equal($("w-request").value, "");
+  assert.match($("w-now").textContent, /amount changed/);
+});
+
+test("a payment that went through is not reported as failed because the list could not be read again", async () => {
+  let paid = false;
+  const { $, press } = await page({
+    pay: async () => { paid = true; return "0xabc"; },
+    funds: async () => { if (paid) throw new Error("HTTP request failed."); return { usdt: 0n, bnb: 0n }; },
+  });
+  $("w-bill").value = "a request";
+  await press("w-check");
+  await press("w-pay");
+  assert.match($("w-now").textContent, /^Paid\. The relayer's transaction is 0xabc\./);
+  assert.match($("w-now").textContent, /press Refresh/);
+  assert.notEqual($("w-now").className, "bad");
+});

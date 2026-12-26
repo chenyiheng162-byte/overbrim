@@ -135,6 +135,7 @@ const CIRCUITS = ["deposit", "transact_1x2", "transact_1x1"];
 let turn = 0;
 async function run(savings: bigint, bill: bigint) {
   const mine = ++turn;
+  const fields = () => `${$<HTMLSelectElement>("savings").value} ${$<HTMLInputElement>("bill").value}`, asked = fields();
   const [now, bar, button] = [$("now"), $<HTMLProgressElement>("bar"), $<HTMLButtonElement>("run")];
   document.body.removeAttribute("data-done");
   button.disabled = true; button.textContent = "Running…";
@@ -179,6 +180,7 @@ async function run(savings: bigint, bill: bigint) {
   if (allOk(done)) showVerdict();
   bar.hidden = $("leave").hidden = true; button.disabled = false; button.textContent = "Run it again";
   document.body.dataset.done = allOk(done) ? mode : mode === "too-slow" ? mode : "failed";
+  if (fields() !== asked) markRunStale(); // edited while it ran, before there was a result to mark
 }
 
 $("savings").replaceChildren(...SIZES.map((n) => new Option(nf(n), String(n), n === 5000, n === 5000)));

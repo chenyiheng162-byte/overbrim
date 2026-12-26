@@ -7,7 +7,7 @@
     "dev": "vite web",
     "build": "vite build web && cp docs/overbrim-demo.mp4 web/dist/",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/unit.test.ts test/checks.test.ts",
+    "test": "node --import tsx --test test/unit.test.ts test/checks.test.ts test/wallet-ui.test.ts",
     "test:live": "node --import tsx --test --test-force-exit --test-concurrency=1 test/live.test.ts test/wallet.test.ts",
     "round": "tsx scripts/round.ts",
     "page-check": "tsx scripts/page-check.ts",

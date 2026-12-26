@@ -35,6 +35,11 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
       line.textContent = known || `That did not work: ${said}. ${account ? "Press Refresh to see where your money is before trying again." : "Nothing was sent. Try connecting again in a minute."}`;
     } finally { document.querySelectorAll<HTMLButtonElement>("#wallet button").forEach((b) => { b.disabled = false; }); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
   }
+  /** Money has moved by now, so a list that cannot be read again must not be reported as the action failing. */
+  async function after(done: string) {
+    try { await refresh(); return done; }
+    catch (e) { console.warn(e); return `${done} The list could not be read again: press Refresh in a minute.`; }
+  }
   async function refresh() {
     say("Reading the pool");
     bill = undefined; $("w-pay").hidden = true;
@@ -45,15 +50,15 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
       const li = document.createElement("li"), p = document.createElement("p");
       p.textContent = h.putIn === undefined ? `Paid to you: ${usd(h.worth, 4)} USDT. Status: ${STATE[h.state]}.`
         : `Savings: worth ${usd(h.worth, 4)} USDT, put in ${usd(h.putIn, 4)}. Above the brim: ${usd((h.spare! * h.worth) / h.shares, 4)}. Status: ${STATE[h.state]}.`;
-      li.append(p, h.state === "ready" ? button(h.putIn === undefined ? "Cash out to this wallet" : "Take all of it out", async () => { await account!.cashOut(h, say); await refresh(); return "Done. The USDT is in your wallet."; })
-        : button("Leave now, in public", async () => { await account!.exit(h, say); await refresh(); return "Done. The USDT is in your wallet."; }));
+      li.append(p, h.state === "ready" ? button(h.putIn === undefined ? "Cash out to this wallet" : "Take all of it out", async () => { await account!.cashOut(h, say); return after("Done. The USDT is in your wallet."); })
+        : button("Leave now, in public", async () => { await account!.exit(h, say); return after("Done. The USDT is in your wallet."); }));
       return li;
     }));
     const loose = await account!.wrapped();
     if (loose > 0n) {
       const li = document.createElement("li"), p = document.createElement("p");
       p.textContent = `${usd(loose, 4)} ppUSDT is in this wallet, outside the pool.`;
-      li.append(p, button("Turn it into USDT", async () => { await account!.unwrap(loose, say); await refresh(); return "Done. The USDT is in your wallet."; }));
+      li.append(p, button("Turn it into USDT", async () => { await account!.unwrap(loose, say); return after("Done. The USDT is in your wallet."); }));
       $("w-list").append(li);
     }
     if (!holdings.length && !loose) { const li = document.createElement("li"); li.textContent = "Nothing in the pool yet."; $("w-list").append(li); }
@@ -75,8 +80,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
   $("w-save").onclick = () => void busy(async () => {
     const shares = parseUnits($<HTMLSelectElement>("w-size").value, 18);
     await account!.save(shares, say);
-    await refresh();
-    return "Saved. 0xbow now screens the deposit. Come back later and press Refresh.";
+    return after("Saved. 0xbow now screens the deposit. Come back later and press Refresh.");
   });
 
   $("w-check").onclick = () => void busy(async () => {
@@ -87,6 +91,8 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     if (!from) throw new Refused("No approved savings to pay from yet");
     const d = await account!.check(b, from), dollars = (n: bigint) => usd((n * from.worth) / from.shares, 4);
     if (!d.ok) throw new Refused(`Refused. The bill is ${dollars(d.bill)} USDT and the relay fee ${dollars(d.fee)}. Only ${dollars(d.spare)} is above the brim, so this would take ${dollars(d.short)} out of your savings.`);
+    // The request box stays open while the relayer answers, and the pay button must be for what the box shows.
+    if ($<HTMLTextAreaElement>("w-bill").value.trim() !== b.raw) throw new Refused("The request changed while it was being checked. Check the bill again.");
     bill = b; $("w-pay").hidden = false; $("w-pay").textContent = `Pay ${dollars(d.bill)} USDT privately`;
     return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole. ${crowdWarning(Number((d.bill * from.worth) / from.shares) / 1e18)}`.trim();
   });
@@ -105,15 +111,17 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     if (!bill || !from) throw new Refused("Check the bill first");
     const hash = await account!.pay(bill, from, say);
     bill = undefined; $("w-pay").hidden = true; $<HTMLTextAreaElement>("w-bill").value = "";
-    await refresh();
-    return `Paid. The relayer's transaction is ${hash}.`;
+    return after(`Paid. The relayer's transaction is ${hash}.`);
   });
 
   $("w-ask").onclick = () => void busy(async () => {
     let amount: bigint;
     try { amount = parseAmount($<HTMLInputElement>("w-amount").value, 0.01, 1000); } catch (e) { throw new Refused((e as Error).message); } // a typo, not money at risk
     say("Writing the request");
-    $<HTMLTextAreaElement>("w-request").value = await account!.request(amount);
+    const typed = $<HTMLInputElement>("w-amount").value;
+    const written = await account!.request(amount);
+    if ($<HTMLInputElement>("w-amount").value !== typed) throw new Refused("The amount changed while the request was being written. Write it again.");
+    $<HTMLTextAreaElement>("w-request").value = written;
     $("w-made").hidden = false;
     return "Send this text to the payer privately. Save the backup too: without it, only this browser can collect the money.";
   });

@@ -164,3 +164,8 @@ test("the deposits that could have paid a bill are counted from their interest, 
   assert.deepEqual(earned, [10, 2, 0]);
   assert.deepEqual([1, 2, 5, 11].map((c) => depositsThatCover(c, earned)), [2, 2, 1, 0]);
 });
+
+test("the lockfile installs from the public npm registry, not a regional mirror", () => {
+  const lock = readFileSync(new URL("../package-lock.json", import.meta.url), "utf8");
+  assert.deepEqual([...new Set([...lock.matchAll(/"resolved": "https:\/\/([^/"]+)/g)].map((m) => m[1]))], ["registry.npmjs.org"]);
+});

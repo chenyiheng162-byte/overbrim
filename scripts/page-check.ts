@@ -60,7 +60,16 @@ try {
     const counted = countVerdict(mode, (await page.textContent("#alone"))!, savedDay);
     console.log(`${counted.degraded ? "WARNING" : "   "} ${counted.message}`);
     assert.ok(counted.ok, counted.message);
-    await page.fill("#bill", "900"); await page.fill("#bill", "abc"); assert.equal(await page.textContent("#few"), ""); await page.fill("#bill", "5");
+    await page.fill("#bill", "900"); await page.fill("#bill", "abc");
+    assert.equal(await page.textContent("#few"), "");
+    // Figures for the old bill do not stay up under an unreadable one.
+    assert.equal(await page.textContent("#basis"), ""); assert.equal(await page.textContent("#crowd"), "");
+    await page.fill("#bill", "5");
+    // Changing the savings starts again at day 0, whatever the last result said.
+    await page.selectOption("#savings", "1000");
+    assert.match((await page.textContent("#said"))!, /^Day 0\./);
+    assert.equal(await page.isVisible("#seen"), false);
+    await page.selectOption("#savings", "5000");
     // The video link works.
     assert.equal(await page.evaluate(async () => (await fetch((document.querySelector(".links a") as HTMLAnchorElement).href)).headers.get("content-type")), "video/mp4");
     // A bill that could never be paid is turned away before anything is downloaded.
@@ -75,6 +84,10 @@ try {
     assert.match((await page.textContent("#now"))!, /^This is our saved run.*Nothing in it was computed just now\.$/);
     assert.equal(await page.locator("#steps .stamp").count(), 5);
     assert.equal(await page.locator("#steps > li").count(), 5);
+    // Changing a figure marks that finished run as no longer matching.
+    await page.fill("#bill", "6");
+    assert.match((await page.textContent("#verdict"))!, /changed since that run/);
+    await page.fill("#bill", "5");
     if (out) await page.screenshot({ path: `${out}/${mode}-saved.png` });
     sent.length = 0;
     // A live run can be left for the saved one, and does not write over it afterwards.

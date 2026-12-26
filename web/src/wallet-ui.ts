@@ -91,7 +91,15 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole. ${crowdWarning(Number((d.bill * from.worth) / from.shares) / 1e18)}`.trim();
   });
   const best = () => holdings.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
-  $("w-bill").oninput = () => { bill = undefined; $("w-pay").hidden = true; };
+  // Editing the request after a check voids that check: the pay button goes,
+  // and the line that said the interest covers it must not stay up either.
+  $("w-bill").oninput = () => {
+    if (bill) line.textContent = "The request changed, so the check no longer applies. Check the bill again.";
+    bill = undefined; $("w-pay").hidden = true;
+  };
+  // Likewise a request written for one amount must not be copied or backed up
+  // as if it were for the amount now in the field.
+  $<HTMLInputElement>("w-amount").oninput = () => { $("w-made").hidden = true; $<HTMLTextAreaElement>("w-request").value = ""; };
   $("w-pay").onclick = () => void busy(async () => {
     const from = best();
     if (!bill || !from) throw new Refused("Check the bill first");

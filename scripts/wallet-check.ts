@@ -66,6 +66,10 @@ try {
   const request = await b.inputValue("#w-request");
   const [file] = await Promise.all([b.waitForEvent("download"), press(b, "#w-backup")]);
   assert.equal(file.suggestedFilename(), "overbrim-backup.json");
+  // A request written for 5 must not stay copyable under a different amount.
+  await b.fill("#w-amount", "6");
+  assert.equal(await b.isVisible("#w-made"), false);
+  await b.fill("#w-amount", "5");
   await a.fill("#w-bill", request);
   assert.match(await press(a, "#w-check"), /^Refused/);
   assert.equal(await a.isVisible("#w-pay"), false);
@@ -76,6 +80,12 @@ try {
   // Anything that replaces the line with the amounts also puts the pay button away.
   await press(a, "#w-refresh");
   assert.equal(await a.isVisible("#w-pay"), false);
+  assert.match(await press(a, "#w-check"), /The interest covers it/);
+  // Editing the checked request voids the check and the words that went with it.
+  await a.fill("#w-bill", `${request} `);
+  assert.equal(await a.isVisible("#w-pay"), false);
+  assert.match((await a.textContent("#w-now"))!, /check no longer applies/);
+  await a.fill("#w-bill", request);
   assert.match(await press(a, "#w-check"), /The interest covers it/);
   if (out) await a.locator("#wallet").screenshot({ path: `${out}/wallet-saver.png` });
   assert.match(await press(a, "#w-pay"), /^Paid\. The relayer's transaction is 0x[0-9a-f]{64}/);

@@ -52,6 +52,9 @@ try {
     await page.fill("#bill", "900"); assert.match((await page.textContent("#few"))!, /real deposits ha(s|ve) earned this much so far/);
     await page.fill("#bill", "5"); assert.match((await page.textContent("#crowd"))!, /^A 5\.00 USDT bill could have been paid from the interest of \d+ of those \d+\.$/);
     console.log("   ", await page.textContent("#crowd"));
+    // An amount with cents that a float cannot hold exactly is still the one counted.
+    await page.fill("#bill", "590.31"); assert.match((await page.textContent("#crowd"))!, /^A 590\.31 USDT bill /);
+    await page.fill("#bill", "5");
     // Saved figures carry the day they were taken, and a warning does not outlive the bill it was about.
     // In live mode a saved count means this machine could not reach the public services: an
     // environment warning, not a product failure (see scripts/live-count.ts).

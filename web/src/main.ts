@@ -52,7 +52,7 @@ function table(fresh = false) {
   const f = game.facts;
   $("basis").textContent = `This part is arithmetic, nothing is sent: the app's own rule at the real exchange rate, moved forward at the last 30 days' rate (${(f.apr30 * 100).toFixed(2)}% a year${live && f === facts ? "" : `, saved ${savedOn}`}). The drawing is not to scale. `
     + `Paying ${usd(v.b)} USDT every month takes about ${nf(Math.ceil(savingsNeeded(Number(v.b) / 1e18, f.relayFee, f.apr30)))} USDT of savings.`;
-  showCrowd(Number(v.b) / 1e18);
+  showCrowd(v.b);
 }
 function pay() {
   const v = inputs();
@@ -73,9 +73,11 @@ const crowdWarning = (bill: number) => {
   const n = crowd(bill);
   return n === undefined || n >= FEW ? "" : `${n === 0 ? "None" : `Only ${n}`} of the ${facts!.deposits} real deposits ${n === 1 ? "has" : "have"} earned this much so far, so a payee who cashes out at once stands out. Smaller bills hide better.`;
 };
-function showCrowd(bill: number) {
+/** Takes the integer amount: turning it into a float and reading that back failed for bills such as 590.31. */
+function showCrowd(amount: bigint) {
+  const bill = Number(amount) / 1e18;
   $("few").textContent = crowdWarning(bill);
-  if (facts) $("crowd").textContent = `A ${usd(parseAmount(String(bill), 0, 1000))} USDT bill could have been paid from the interest of ${crowd(bill)} of those ${facts.deposits}.`;
+  if (facts) $("crowd").textContent = `A ${usd(amount)} USDT bill could have been paid from the interest of ${crowd(bill)} of those ${facts.deposits}.`;
 }
 function showAlone() {
   if (facts) $("alone").textContent = `${facts.alone} of the ${facts.deposits} USDT savings deposits in the real pool that have not left in public have earned an amount that fits no other deposit${live ? " (counted just now)" : ` (counted ${savedOn})`}.`;

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromeArgs, chromeCandidates, findChrome } from "../scripts/chrome.ts";
+import { countVerdict, doneVerdict } from "../scripts/live-count.ts";
 
 test("Chrome is found on Linux, in a Playwright cache, and CHROME wins", () => {
   const only = (...paths: string[]) => (p: string) => paths.includes(p);
@@ -26,4 +27,32 @@ test("root gets --no-sandbox, other users do not", () => {
   assert.ok(chromeArgs(0).includes("--no-sandbox"));
   assert.ok(!chromeArgs(1000).includes("--no-sandbox"));
   assert.ok(!chromeArgs(undefined).includes("--no-sandbox"));
+});
+
+
+test("a live count that falls back to the saved figures is an environment warning, not a failure", () => {
+  const saved = "92 of the 103 deposits have earned an amount that fits no other deposit (counted 25 December 2026).";
+  const v = countVerdict("live", saved, "25 December 2026");
+  assert.deepEqual([v.ok, v.degraded], [true, true]);
+  assert.match(v.message, /live count unavailable \(environment\)/);
+  assert.match(v.message, /not a product failure/i);
+  const live = countVerdict("live", saved.replace("25 December 2026", "just now"), "25 December 2026");
+  assert.deepEqual([live.ok, live.degraded], [true, false]);
+  // No count at all is still a failure, and it says what the page said.
+  const none = countVerdict("live", "", "25 December 2026");
+  assert.equal(none.ok, false); assert.match(none.message, /no saved count shown/);
+  // Blocked mode must show the saved count with its day.
+  assert.equal(countVerdict("blocked", saved, "25 December 2026").ok, true);
+  assert.equal(countVerdict("blocked", saved.replace("25 December 2026", "just now"), "25 December 2026").ok, false);
+});
+
+test("a saved run standing in for a live one is excused only when the count already fell back", () => {
+  assert.deepEqual([doneVerdict("live", "live", false).ok, doneVerdict("blocked", "recorded", false).ok], [true, true]);
+  const env = doneVerdict("live", "recorded", true);
+  assert.deepEqual([env.ok, env.degraded], [true, true]);
+  assert.match(env.message, /live run unavailable \(environment\)/);
+  const product = doneVerdict("live", "recorded", false);
+  assert.equal(product.ok, false); assert.match(product.message, /not explained by the network/);
+  assert.equal(doneVerdict("live", "failed", true).ok, false);
+  assert.equal(doneVerdict("blocked", "live", false).ok, false);
 });

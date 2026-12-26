@@ -5,8 +5,8 @@
 <title>Overbrim: pay bills from interest, keep the savings whole and private</title>
 <meta name="description" content="A Privacy Pools v2 app for BNB Chain. Bills are paid privately, and only from the interest.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 6h22l-3 22H8z' fill='%230f7c8c'/><path d='M3 6h26' stroke='%23d9772b' stroke-width='4'/></svg>">
-  <script type="module" crossorigin src="./assets/index-DNQkUXP-.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CD-vYpl9.css">
+  <script type="module" crossorigin src="./assets/index-BQq_IvR-.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CFJwJGIV.css">
 </head>
 <body>
 <main>
@@ -14,6 +14,7 @@
     <p class="name">Overbrim</p>
     <h1>Pay bills from the interest. Keep the savings whole and the payment private.</h1>
     <p class="lead">Your USDT earns Aave interest inside Privacy Pools v2 on BNB Chain. When the interest covers a bill, Overbrim pays it privately. If it would dip into the savings, it refuses.</p>
+    <p class="bounds"><b>The bounds, in numbers</b> (25 December 2026): the pool held about 103 savings deposits, and only 11 had earned enough interest to pay a 5 USDT bill. A payment is hidden from the public, not from 0xbow's screening, which can link it to its deposit. At the last 30 days' rate (1.39% a year), paying 5 USDT a month takes about 4,400 USDT of savings.</p>
   </header>
 
   <section class="try" id="play" aria-label="Try the rule">
@@ -73,7 +74,7 @@
 
   <section id="wallet" class="try">
     <h2>Use it with your own wallet</h2>
-    <p><b>Real money on BNB Chain mainnet, through 0xbow's own screening and relayer.</b> We have tested this part only on a simulated chain and have never moved real money with it. Start with the smallest size, about 10 USDT, and a wallet you use for nothing else in Privacy Pools.</p>
+    <p class="untested"><span class="badge">Not tested with real money</span> <b>Real money on BNB Chain mainnet, through 0xbow's own screening and relayer.</b> We have tested this part only on a simulated chain and have never moved real money with it. Start with the smallest size, about 10 USDT, and a wallet you use for nothing else in Privacy Pools.</p>
     <button id="w-connect" type="button">Connect a wallet</button>
     <p id="w-now" role="status"></p>
     <div id="w-panel" hidden>

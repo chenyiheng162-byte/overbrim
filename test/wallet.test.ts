@@ -10,11 +10,11 @@ import { World } from "./world.ts";
 
 const usdt = (n: string) => parseUnits(n, 18);
 const quiet = () => {};
-const [saver, payee, declined] = [0, 1, 2].map(() => privateKeyToAccount(generatePrivateKey()));
+const [saver, payee, declined, newcomer, broke] = [0, 1, 2, 3, 4].map(() => privateKeyToAccount(generatePrivateKey()));
 let world: World;
 let undo: () => void;
 before(async () => {
-  world = await World.make({ [saver.address]: usdt("6000"), [payee.address]: 0n, [declined.address]: usdt("50") });
+  world = await World.make({ [saver.address]: usdt("6000"), [payee.address]: 0n, [declined.address]: usdt("50"), [newcomer.address]: usdt("30"), [broke.address]: 0n });
   undo = world.install();
 });
 after(() => undo());
@@ -100,4 +100,37 @@ test("what is not a payable request is refused with a reason", { timeout: 300_00
   await assert.rejects(p.readBill("hello"), /not a payment request/);
   await assert.rejects(p.readBill(JSON.stringify({ ...good, tokenId: ADDR.usdt })), /another token/);
   await assert.rejects(p.readBill(JSON.stringify({ ...good, expiresAt: "0x1" })), /expired/);
+});
+
+// A first-time visitor: the wallet knows only Ethereum, so switching to BNB Chain is answered with 4902 until the chain is added.
+test("a wallet that has never heard of BNB Chain is offered it, and approvals match the deposit", { timeout: 600_000 }, async () => {
+  const inner = world.wallet(newcomer), asked: { method: string; params?: any }[] = [];
+  let chain = "0x1";
+  const known = new Set(["0x1"]);
+  const cold = { request: async (a: any) => {
+    asked.push(a);
+    if (a.method === "eth_chainId") return chain;
+    if (a.method === "wallet_addEthereumChain") { known.add(a.params[0].chainId); chain = a.params[0].chainId; return null; }
+    if (a.method === "wallet_switchEthereumChain") {
+      if (!known.has(a.params[0].chainId)) throw Object.assign(new Error("Unrecognized chain ID. Try adding the chain using wallet_addEthereumChain first."), { code: 4902 });
+      chain = a.params[0].chainId; return null;
+    }
+    if (a.method === "eth_sendTransaction") assert.equal(chain, "0x38", "never signs on another chain");
+    return inner.request(a);
+  } };
+  const n = await Account.open(cold, { load: diskCache, keep: false });
+  assert.equal(chain, "0x38");
+  assert.ok(asked.some((a) => a.method === "wallet_addEthereumChain" && a.params[0].chainId === "0x38"));
+  const size = usdt("10"), cost = await n.cost(size);
+  await n.save(size, quiet);
+  for (const a of asked.filter((x) => x.method === "eth_sendTransaction" && String(x.params[0].data).startsWith("0x095ea7b3"))) {
+    const amount = BigInt(`0x${String(a.params[0].data).slice(34 + 40)}`);
+    assert.ok(amount <= cost * 101n / 100n, "an approval is for what the deposit costs, not for everything");
+  }
+});
+
+test("an empty wallet is refused before any transaction, with a reason", { timeout: 300_000 }, async () => {
+  const sent: string[] = [], b = await Account.open(world.wallet(broke, sent), { load: diskCache, keep: false });
+  await assert.rejects(b.save(usdt("10"), quiet), (e) => e instanceof Refused && /needs about/.test(e.message));
+  assert.ok(!sent.includes("eth_sendTransaction"));
 });

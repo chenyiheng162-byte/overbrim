@@ -71,6 +71,11 @@ try {
   world.chain.forward(40 * 86400);
   await press(a, "#w-refresh");
   assert.match(await press(a, "#w-check"), /The interest covers it/);
+  assert.match((await a.textContent("#w-pay"))!, /^Pay [\d.]+ USDT privately$/);
+  // Anything that replaces the line with the amounts also puts the pay button away.
+  await press(a, "#w-refresh");
+  assert.equal(await a.isVisible("#w-pay"), false);
+  assert.match(await press(a, "#w-check"), /The interest covers it/);
   if (out) await a.locator("#wallet").screenshot({ path: `${out}/wallet-saver.png` });
   assert.match(await press(a, "#w-pay"), /^Paid\. The relayer's transaction is 0x[0-9a-f]{64}/);
 

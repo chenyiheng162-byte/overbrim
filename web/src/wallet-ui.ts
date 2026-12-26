@@ -11,6 +11,8 @@ const STATE = { ready: "ready", screening: "waiting for 0xbow's screening", decl
 /** `crowdWarning` says so when few real deposits could have paid a bill of this many USDT; empty otherwise. */
 export function walletPart(load: LoadFile, crowdWarning: (bill: number) => string) {
   let account: Account | undefined, holdings: Holding[] = [], bill: Bill | undefined;
+  /** Transactions the wallet has sent since the page opened, so that a later "no" is not reported as if nothing had happened. */
+  let sent = 0;
   const line = $("w-now");
   const say = (t: string) => { line.className = ""; line.textContent = `${t}…`; };
   const button = (text: string, act: () => Promise<string | void>) => { const b = document.createElement("button"); b.type = "button"; b.className = "small quiet"; b.textContent = text; b.onclick = () => void busy(act); return b; };
@@ -18,16 +20,24 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
   async function busy(act: () => Promise<string | void>) {
     const all = [...document.querySelectorAll<HTMLButtonElement>("#wallet button")];
     all.forEach((b) => { b.disabled = true; });
+    const before = sent;
     try { line.textContent = (await act()) ?? ""; line.className = ""; }
     catch (e: any) {
       console.warn(e);
       line.className = "bad";
       const declined = [e?.code, e?.cause?.code, e?.cause?.cause?.code].includes(4001) || /user (rejected|denied)/i.test(String(e?.message));
-      line.textContent = e instanceof Refused ? e.message : declined ? "You declined in the wallet. Nothing was sent." : `That did not work: ${String(e?.shortMessage ?? e?.message ?? e).slice(0, 200)}. Press Refresh to see where your money is before trying again.`;
+      const why = String(e?.shortMessage ?? e?.message ?? e);
+      const known = e instanceof Refused ? e.message
+        : declined ? (sent > before ? `You declined in the wallet. ${sent - before} earlier transaction${sent - before === 1 ? " was" : "s were"} already sent. Press Refresh to see where your money is.` : "You declined in the wallet. Nothing was sent.")
+        : e?.code === -32002 ? "Your wallet already has a request waiting. Open the wallet, answer it, then try again."
+        : "";
+      const said = /HTTP request failed|Failed to fetch|Load failed|NetworkError|timed? ?out|took too long| answered \d{3}/i.test(why) ? "a public service did not answer" : why.slice(0, 200).replace(/\.+$/, "");
+      line.textContent = known || `That did not work: ${said}. ${account ? "Press Refresh to see where your money is before trying again." : "Nothing was sent. Try connecting again in a minute."}`;
     } finally { document.querySelectorAll<HTMLButtonElement>("#wallet button").forEach((b) => { b.disabled = false; }); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
   }
   async function refresh() {
     say("Reading the pool");
+    bill = undefined; $("w-pay").hidden = true;
     holdings = await account!.holdings();
     const { usdt, bnb } = await account!.funds();
     $("w-who").textContent = `${account!.address}: ${usd(usdt)} USDT, ${usd(bnb, 4)} BNB in the wallet`;
@@ -39,16 +49,24 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
         : button("Leave now, in public", async () => { await account!.exit(h, say); await refresh(); return "Done. The USDT is in your wallet."; }));
       return li;
     }));
-    if (!holdings.length) { const li = document.createElement("li"); li.textContent = "Nothing in the pool yet."; $("w-list").append(li); }
+    const loose = await account!.wrapped();
+    if (loose > 0n) {
+      const li = document.createElement("li"), p = document.createElement("p");
+      p.textContent = `${usd(loose, 4)} ppUSDT is in this wallet, outside the pool.`;
+      li.append(p, button("Turn it into USDT", async () => { await account!.unwrap(loose, say); await refresh(); return "Done. The USDT is in your wallet."; }));
+      $("w-list").append(li);
+    }
+    if (!holdings.length && !loose) { const li = document.createElement("li"); li.textContent = "Nothing in the pool yet."; $("w-list").append(li); }
   }
 
   $("w-connect").onclick = () => void busy(async () => {
     const provider = (window as { ethereum?: Provider & { on?: (e: string, f: () => void) => void } }).ethereum;
     if (!provider) throw new Refused("No wallet found in this browser. The simulation above needs none.");
     say("Choose an account, then sign the message that opens your pool keys. It costs nothing");
-    account = await Account.open(provider, { load });
+    const counted: Provider = { request: async (a) => { const r = await provider.request(a); if (a.method === "eth_sendTransaction") sent++; return r; } };
+    account = await Account.open(counted, { load });
     // Keys belong to one account on one chain, so start over if either changes.
-    provider.on?.("accountsChanged", () => location.reload()); provider.on?.("chainChanged", () => location.reload());
+    provider.on?.("accountsChanged", () => location.reload()); provider.on?.("chainChanged", ((id: string) => { if (id !== "0x38") location.reload(); }) as () => void);
     $("w-connect").hidden = true; $("w-panel").hidden = false;
     await refresh();
     return "Ready.";
@@ -69,7 +87,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     if (!from) throw new Refused("No approved savings to pay from yet");
     const d = await account!.check(b, from), dollars = (n: bigint) => usd((n * from.worth) / from.shares, 4);
     if (!d.ok) throw new Refused(`Refused. The bill is ${dollars(d.bill)} USDT and the relay fee ${dollars(d.fee)}. Only ${dollars(d.spare)} is above the brim, so this would take ${dollars(d.short)} out of your savings.`);
-    bill = b; $("w-pay").hidden = false;
+    bill = b; $("w-pay").hidden = false; $("w-pay").textContent = `Pay ${dollars(d.bill)} USDT privately`;
     return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole. ${crowdWarning(Number((d.bill * from.worth) / from.shares) / 1e18)}`.trim();
   });
   const best = () => holdings.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
@@ -90,7 +108,10 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     $("w-made").hidden = false;
     return "Send this text to the payer privately. Save the backup too: without it, only this browser can collect the money.";
   });
-  $("w-copy").onclick = () => void busy(async () => { await navigator.clipboard.writeText($<HTMLTextAreaElement>("w-request").value); return "Copied."; });
+  $("w-copy").onclick = () => void busy(async () => {
+    try { await navigator.clipboard.writeText($<HTMLTextAreaElement>("w-request").value); } catch { throw new Refused("This browser would not copy. Select the text above and copy it by hand."); }
+    return "Copied.";
+  });
   $("w-backup").onclick = () => void busy(async () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([await account!.backup()], { type: "application/json" })); a.download = "overbrim-backup.json"; a.click(); URL.revokeObjectURL(a.href);

@@ -17,6 +17,7 @@ jobs:
       - run: npm run test:live
       - run: OUT=shots CHROME=$(which google-chrome) npm run page-check
       - run: OUT=shots CHROME=$(which google-chrome) npm run wallet-check
+      - run: CHROME=$(which google-chrome) npm run newcomer-check
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: page, path: shots }

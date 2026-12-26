@@ -1,7 +1,7 @@
 // Overbrim with a real wallet, on BNB Chain mainnet, through 0xbow's own screening service and relayer.
 // The tests run this file unchanged against a simulated chain (test/world.ts). It has never moved real money.
 import "./shims/buffer.ts";
-import { createPublicClient, createWalletClient, custom, encodeFunctionData, http, keccak256, parseAbi, toBytes, toHex, type Address, type Hex, type Transport } from "viem";
+import { createPublicClient, createWalletClient, custom, encodeFunctionData, formatEther, http, keccak256, parseAbi, toBytes, toHex, type Address, type Hex, type Transport } from "viem";
 import { bsc } from "viem/chains";
 import { APP_IDENTIFIER, CryptoService, InMemoryStorageService, LocalStorageService, parsePaymentRequest, PoolSessionBuilder, serializePaymentRequest, ViemRPCInteractor } from "@0xbow/privacy-pools-v2-sdk";
 import { billShares, decideShares, worth, type Decision } from "./budget.ts";
@@ -11,6 +11,7 @@ export interface Provider { request(a: { method: string; params?: any }): Promis
 /** The public node used for reads: the only one we found that also serves eth_getLogs to browsers. */
 export const READ_RPC = "https://bsc-rpc.publicnode.com";
 const CHAIN = "0x38";
+const bnb = (wei: bigint) => Number(formatEther(wei)).toFixed(6).replace(/\.?0+$/, "") || "0";
 /** 0xbow indexes the pool from this block. */
 const FIRST_BLOCK = 119_614_738n;
 const ABI = parseAbi([
@@ -57,10 +58,23 @@ export class Account {
     return provider.request({ method: "eth_signTypedData_v4", params: [address, JSON.stringify(keyRequest(address))] });
   }
 
+  /** A wallet that has never seen BNB Chain cannot switch to it, so it is offered the chain first. */
+  private static async useChain(provider: Provider) {
+    const on = async () => (await provider.request({ method: "eth_chainId" })) === CHAIN;
+    const change = () => provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN }] });
+    if (await on()) return;
+    try { await change(); } catch (e: any) {
+      if (e?.code === 4001) throw e;
+      await provider.request({ method: "wallet_addEthereumChain", params: [{ chainId: CHAIN, chainName: bsc.name, nativeCurrency: bsc.nativeCurrency, rpcUrls: ["https://bsc-dataseed.bnbchain.org"], blockExplorerUrls: ["https://bscscan.com"] }] });
+      if (!(await on())) await change();
+    }
+    if (!(await on())) throw new Refused("Switch your wallet to BNB Smart Chain, then connect again");
+  }
+
   static async open(provider: Provider, o: { load?: LoadFile; transport?: Transport; keep?: boolean } = {}): Promise<Account> {
     const [first] = await provider.request({ method: "eth_requestAccounts" });
     if (!first) throw new Refused("The wallet shared no account");
-    if ((await provider.request({ method: "eth_chainId" })) !== CHAIN) await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN }] });
+    await Account.useChain(provider);
     const wallet = createWalletClient({ account: first, chain: bsc, transport: custom(provider) });
     const address = (await wallet.getAddresses())[0]; // checksummed
     const signature = await Account.sign(provider, address);
@@ -90,6 +104,13 @@ export class Account {
 
   private read(address: Address, functionName: any, args: any[] = []): Promise<any> { return this.client.readContract({ address, abi: ABI, functionName, args } as any); }
   rate = (): Promise<bigint> => this.read(ADDR.ppUSDT, "exchangeRate");
+  wrapped = (): Promise<bigint> => this.read(ADDR.ppUSDT, "balanceOf", [this.address]);
+  /** Refuse before the first transaction when the BNB would run out on the way. `gas` is a little above what we measured. */
+  private async needGas(gas: bigint) {
+    const [have, price] = await Promise.all([this.client.getBalance({ address: this.address }), this.client.getGasPrice()]);
+    if (have === 0n) throw new Refused("The wallet has no BNB for network fees");
+    if (have < gas * price) throw new Refused(`The wallet has too little BNB for network fees. It holds ${bnb(have)} BNB and this step can need about ${bnb(gas * price)}.`);
+  }
   async funds() { const [bnb, usdt] = await Promise.all([this.client.getBalance({ address: this.address }), this.read(ADDR.usdt, "balanceOf", [this.address])]); return { bnb, usdt } as { bnb: bigint; usdt: bigint }; }
 
   private async send(tx: { to: Address; data: Hex; value?: bigint | Hex }): Promise<Hex> {
@@ -142,14 +163,16 @@ export class Account {
   async cost(shares: bigint) { return ((await this.rate()) * shares) / 10n ** 18n; }
 
   async save(shares: bigint, say: (s: string) => void) {
-    const { usdt, bnb } = await this.funds();
+    const { usdt } = await this.funds();
     const cost = await this.cost(shares);
     if (usdt < cost) throw new Refused(`This needs about ${Number(cost / 10n ** 16n) / 100} USDT and the wallet holds ${Number(usdt / 10n ** 16n) / 100}`);
-    if (bnb === 0n) throw new Refused("The wallet has no BNB for network fees");
+    await this.needGas(1_600_000n);
     // Some wallets never sign the same message twice alike. Their owner could not get back in, so find out before any money moves.
     say("Sign once more, to prove your wallet can open these savings again");
     if ((await Account.sign(this.provider, this.address)).toLowerCase() !== this.signature.toLowerCase())
       throw new Refused("This wallet signs the same message differently each time, so it could not open the savings again. Use another wallet.");
+    say("Getting the proving files");
+    await this.circuits.preload("deposit"); // before anything is paid for
     await this.register(say);
     say("Building the deposit proof in this tab");
     const prep = await this.session.yield.deposit.prepareYieldDeposit({ value: shares });
@@ -224,6 +247,7 @@ export class Account {
   /** Turn a holding into USDT in this wallet. Public: address and amount. */
   async cashOut(h: Holding, say: (s: string) => void): Promise<Hex> {
     if (h.state !== "ready") throw new Refused("0xbow has not approved this deposit yet");
+    await this.needGas(1_600_000n);
     await this.register(say);
     say("Building the withdrawal proof in this tab");
     const prep = await this.session.yield.withdraw.prepareYieldWithdraw({ inputCommitments: [h.commitment], amount: h.shares, amountOut: h.shares, recipient: this.address, feeAmount: 0n });
@@ -232,14 +256,21 @@ export class Account {
   }
   /** The way out that needs nobody's approval: a public exit, then ppUSDT into USDT. */
   async exit(h: Holding, say: (s: string) => void): Promise<Hex> {
+    await this.needGas(1_600_000n);
     await this.register(say);
     say("Building the exit proof, then confirm in your wallet");
-    await this.session.rageQuit({ commitment: h.commitment });
-    if ((await this.read(ADDR.ppUSDT, "allowance", [this.address, ADDR.zap])) < h.shares) {
+    const left = await this.session.rageQuit({ commitment: h.commitment });
+    if (!left.status) throw new Error("The public exit failed");
+    return this.unwrap(h.shares, say);
+  }
+  /** ppUSDT in the wallet into USDT. Also the way on when a public exit was left after its first step. */
+  async unwrap(shares: bigint, say: (s: string) => void): Promise<Hex> {
+    await this.needGas(700_000n);
+    if ((await this.read(ADDR.ppUSDT, "allowance", [this.address, ADDR.zap])) < shares) {
       say("Confirm the ppUSDT approval in your wallet");
-      await this.send({ to: ADDR.ppUSDT, data: encodeFunctionData({ abi: ABI, functionName: "approve", args: [ADDR.zap, h.shares] }) });
+      await this.send({ to: ADDR.ppUSDT, data: encodeFunctionData({ abi: ABI, functionName: "approve", args: [ADDR.zap, shares] }) });
     }
     say("Confirm turning ppUSDT into USDT");
-    return this.send({ to: ADDR.zap, data: encodeFunctionData({ abi: ABI, functionName: "redeemToUnderlying", args: [h.shares, this.address] }) });
+    return this.send({ to: ADDR.zap, data: encodeFunctionData({ abi: ABI, functionName: "redeemToUnderlying", args: [shares, this.address] }) });
   }
 }

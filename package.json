@@ -13,6 +13,7 @@
     "page-check": "tsx scripts/page-check.ts",
     "wallet-check": "tsx scripts/wallet-check.ts",
     "connect-check": "tsx scripts/connect-check.ts",
+    "newcomer-check": "tsx scripts/newcomer-check.ts",
     "record": "tsx scripts/record.ts"
   },
   "dependencies": {

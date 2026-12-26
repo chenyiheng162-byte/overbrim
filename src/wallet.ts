@@ -5,9 +5,11 @@ import { createPublicClient, createWalletClient, custom, encodeFunctionData, for
 import { bsc } from "viem/chains";
 import { APP_IDENTIFIER, CryptoService, InMemoryStorageService, LocalStorageService, parsePaymentRequest, PoolSessionBuilder, serializePaymentRequest, ViemRPCInteractor } from "@0xbow/privacy-pools-v2-sdk";
 import { billShares, decideShares, worth, type Decision } from "./budget.ts";
+import { requestExpired } from "./story.ts";
 import { ADDR, ASP_URL, Circuits, DEPLOYMENT, getJson, readTrees, RELAYER_URL, YIELD, type LoadFile } from "./pool.ts";
 
 export interface Provider { request(a: { method: string; params?: any }): Promise<any> }
+
 /** The public node used for reads: the only one we found that also serves eth_getLogs to browsers. */
 export const READ_RPC = "https://bsc-rpc.publicnode.com";
 const CHAIN = "0x38";
@@ -186,7 +188,7 @@ export class Account {
     let r: any;
     try { r = parsePaymentRequest(raw.trim()); } catch { throw new Refused("That is not a payment request. Paste the whole text, from { to }."); }
     if (String(r.tokenId).toLowerCase() !== ADDR.ppUSDT.toLowerCase()) throw new Refused("This request is for another token. Overbrim pays in ppUSDT.");
-    if (r.expiresAt && Date.now() > Number(r.expiresAt)) throw new Refused("This request has expired. Ask for a new one.");
+    if (requestExpired(r.expiresAt)) throw new Refused("This request has expired. Ask for a new one.");
     const shares = BigInt(r.amount);
     if (shares <= 0n) throw new Refused("This request has no amount");
     return { tag: r.tag, shares, worth: worth(shares, await this.rate()), raw: raw.trim() };
@@ -221,6 +223,9 @@ export class Account {
   async pay(bill: Bill, from: Holding, say: (s: string) => void): Promise<Hex> {
     if (from.state !== "ready") throw new Refused("0xbow has not approved this deposit yet");
     if (from.putIn === undefined) throw new Refused("We cannot tell what this deposit cost, so we cannot tell interest from savings");
+    // Proving takes minutes; a request can expire between the check and now.
+    const request = parsePaymentRequest(bill.raw) as any;
+    if (requestExpired(request.expiresAt)) throw new Refused("This request has expired since it was checked. Ask for a new one.");
     say("Checking that this request has not been paid already");
     if (await this.alreadyPaid(bill.tag)) throw new Refused("This request has already been paid");
     say("Getting the proving files");
@@ -228,7 +233,6 @@ export class Account {
     const [quote, rate] = await Promise.all([this.quote(), this.rate()]);
     const d = decideShares(from.shares, from.putIn, bill.shares, BigInt(quote.feeCommitment.feeAmount), rate);
     if (!d.ok) throw new Refused("This bill would dip into the savings");
-    const request = parsePaymentRequest(bill.raw) as any;
     say("Proving the payment in this tab, then handing it to 0xbow's relayer");
     const done = await this.session.relayTransfer({ inputCommitments: [from.commitment], amount: toHex(bill.shares), tokenId: ADDR.ppUSDT,
       recipient: { noteAddressHash: request.noteAddressHashes, publicViewingKey: request.paymentPubKey, hint: request.tag }, selectedQuote: { relayerInfo: this.relayer, quote } });

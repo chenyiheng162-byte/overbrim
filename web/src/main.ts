@@ -31,7 +31,9 @@ const plural = (n: number, what: string) => `${nf(n)} ${what}${n === 1 ? "" : "s
 /** Reads the two fields. Undefined, with the reason on the page, when the bill is not a usable amount. */
 function inputs() {
   try { return { s: parseAmount($<HTMLSelectElement>("savings").value, 10, 100_000), b: parseAmount($<HTMLInputElement>("bill").value, 0.01, 1000) }; }
-  catch (e) { say((e as Error).message, "bad"); $("few").textContent = ""; return undefined; }
+  // No stale figures for a bill that is no longer readable: the monthly-cost
+  // line and the crowd count described the old bill, so they go too.
+  catch (e) { say((e as Error).message, "bad"); $("few").textContent = ""; $("basis").textContent = ""; $("crowd").textContent = ""; return undefined; }
 }
 function say(text: string, cls = "", you = "", world = "") {
   $("said").textContent = text; $("said").className = cls;
@@ -41,7 +43,9 @@ function say(text: string, cls = "", you = "", world = "") {
 function table(fresh = false) {
   const v = inputs();
   if (!v || !facts) return;
-  if (fresh || !game) { game = new Play(facts, v.s); say("Day 0. Press Pay the bill and see what happens."); }
+  // A savings change made while the bill was unreadable never reached here, so
+  // compare against the game's own savings rather than trusting the event.
+  if (fresh || !game || game.shares !== v.s) { game = new Play(facts, v.s); say("Day 0. Press Pay the bill and see what happens."); }
   $("cannot").textContent = "";
   drawJar("play", usd(v.s, 0), game.jar(v.b));
   $("wait").textContent = `Wait ${plural(game.nextWait(v.b), "day")}`;
@@ -205,8 +209,14 @@ $("wait").addEventListener("click", () => {
   const j = game.jar(v.b);
   say(`Day ${game.day}. The interest is ${nf(Math.floor(j.spare * 100) / 100, 2)} USDT. The bill and the relay fee cost ${nf(Math.ceil(j.need * 100) / 100, 2)}.`);
 });
-$("savings").addEventListener("input", () => table(true));
-$("bill").addEventListener("input", () => { if (game && inputs()) say(`Day ${game.day}. The bill is now ${usd(inputs()!.b)} USDT.`); table(); });
+/** A finished run below described the old figures once either field changes. */
+function markRunStale() {
+  if (!document.body.dataset.done || $("stage").hidden) return;
+  const verdict = $("verdict"); verdict.hidden = false;
+  verdict.textContent = "The savings or bill changed since that run, so it no longer matches the figures above. Run it again for the new figures.";
+}
+$("savings").addEventListener("input", () => { markRunStale(); table(true); });
+$("bill").addEventListener("input", () => { markRunStale(); if (game && inputs()) say(`Day ${game.day}. The bill is now ${usd(inputs()!.b)} USDT.`); table(); });
 if (__REPO__) { const a = el("a", "Source code and README") as HTMLAnchorElement; a.href = __REPO__; $("links").append(a, "."); }
 drawJar("play", "5,000");
 void (async () => {

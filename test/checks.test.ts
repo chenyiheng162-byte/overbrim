@@ -1,11 +1,11 @@
 // Offline tests for the check scripts and the page's own wording: the parts a
 // judge on another machine meets first.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { chromeArgs, chromeCandidates, findChrome } from "../scripts/chrome.ts";
 import { countVerdict, doneVerdict } from "../scripts/live-count.ts";
-import { failureReason } from "../src/story.ts";
+import { failureReason, requestExpired } from "../src/story.ts";
 
 test("Chrome is found on Linux, in a Playwright cache, and CHROME wins", () => {
   const only = (...paths: string[]) => (p: string) => paths.includes(p);
@@ -96,4 +96,48 @@ test("jar labels are enlarged on small screens", () => {
   assert.match(small, /#play figure\{max-width:185px/);
   assert.match(small, /svg text\{font-size:18px\}/);
   assert.match(small, /svg \.sub\{font-size:15px\}/);
+});
+
+const main = readFileSync(new URL("../web/src/main.ts", import.meta.url), "utf8");
+const walletUi = readFileSync(new URL("../web/src/wallet-ui.ts", import.meta.url), "utf8");
+
+test("changing an input voids the results that described the old one", () => {
+  // Hands-on part: a savings change made while the bill was unreadable still resets.
+  assert.match(main, /game\.shares !== v\.s/);
+  // An unreadable bill clears the monthly-cost and crowd lines for the old bill.
+  assert.match(main, /\$\("basis"\)\.textContent = ""; \$\("crowd"\)\.textContent = ""/);
+  // A finished run is marked stale when either figure changes.
+  assert.match(main, /function markRunStale\(\)/);
+  assert.match(main, /changed since that run/);
+  // Wallet part: editing a checked request voids the check and its wording;
+  // editing the amount hides the request written for the old amount.
+  assert.match(walletUi, /The request changed, so the check no longer applies/);
+  assert.match(walletUi, /"w-amount"\)\.oninput = \(\) => \{ \$\("w-made"\)\.hidden = true/);
+});
+
+test("a payment request that expires between check and payment is refused", () => {
+  assert.equal(requestExpired("0x1", 1000), true);
+  assert.equal(requestExpired(String(2000), 1000), false);
+  assert.equal(requestExpired(undefined, 1000), false);
+  const wallet = readFileSync(new URL("../src/wallet.ts", import.meta.url), "utf8");
+  assert.match(wallet, /expired since it was checked/);
+});
+
+/** Repo paths a text links to: blob/main/<path> URLs and relative Markdown links. */
+export function linkedRepoPaths(text: string): string[] {
+  const blob = [...text.matchAll(/github\.com\/chenyiheng162-byte\/overbrim\/blob\/main\/([^\s)"'#]+)/g)].map((m) => m[1]);
+  const rel = [...text.matchAll(/\]\((?!https?:|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)/g)].map((m) => m[1]);
+  return [...blob, ...rel];
+}
+
+test("every repo path linked from the README and the page exists", () => {
+  const root = new URL("../", import.meta.url);
+  const readme = readFileSync(new URL("README.md", root), "utf8");
+  const paths = [...linkedRepoPaths(readme), ...linkedRepoPaths(page)];
+  assert.ok(paths.length > 0, "expected at least the README's relative links");
+  for (const p of paths) assert.ok(existsSync(new URL(p, root)), `linked path does not exist: ${p}`);
+  // Negative cases: the checker must actually see a broken path.
+  assert.deepEqual(linkedRepoPaths("[x](https://github.com/chenyiheng162-byte/overbrim/blob/main/no/such.ts) [y](gone.md) [z](https://example.com/a)"),
+    ["no/such.ts", "gone.md"]);
+  assert.equal(existsSync(new URL("no/such.ts", root)), false);
 });

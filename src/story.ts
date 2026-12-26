@@ -34,6 +34,12 @@ export function appearsIn(r: Pick<SimReceipt, "tx" | "logs">, value: Hex | bigin
 
 export class TooSlow extends Error {}
 
+/** True when a payment request's expiry (ms, decimal or hex) has passed.
+ *  Checked when the bill is read and again before paying. */
+export function requestExpired(expiresAt: unknown, now = Date.now()): boolean {
+  return !!expiresAt && now > Number(expiresAt);
+}
+
 /** Why something failed, in one clause with no full stop of its own, so the
  *  sentence built around it never ends "..". A service that did not answer is
  *  named as such, whatever the library called it ("HTTP request failed."). */

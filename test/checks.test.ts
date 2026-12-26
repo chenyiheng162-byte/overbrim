@@ -95,6 +95,10 @@ test("the wallet part carries a visible not-tested-with-real-money badge", () =>
   assert.match(css, /\.badge\{[^}]*font-weight:700/);
 });
 
+test("on a phone the bounds follow the hands-on part, so its buttons stay on the first screen", () => {
+  assert.match(css, /@media \(max-width:760px\)\{main\{display:flex;flex-direction:column\}[^\n]*#play\{order:1\}header>\.bounds\{order:2/);
+});
+
 test("jar labels are enlarged on small screens", () => {
   const small = css.match(/@media \(max-width:760px\)\{[^}]*#play\{[\s\S]*?\}\}/)?.[0] ?? "";
   assert.match(small, /#play figure\{max-width:165px/);

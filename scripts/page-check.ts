@@ -57,7 +57,7 @@ try {
     // environment warning, not a product failure (see scripts/live-count.ts).
     const savedDay = new Date(JSON.parse(readFileSync("web/public/recorded.json", "utf8")).time * 1000)
       .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-    const counted = countVerdict(mode, (await page.textContent("#alone"))!, savedDay);
+    const counted = countVerdict(mode, (await page.textContent("#alone"))!, savedDay, !!process.env.CI);
     console.log(`${counted.degraded ? "WARNING" : "   "} ${counted.message}`);
     assert.ok(counted.ok, counted.message);
     await page.fill("#bill", "900"); await page.fill("#bill", "abc");

@@ -10,13 +10,15 @@ const degraded = (message: string): Verdict => ({ ok: true, degraded: true, mess
 const fail = (message: string): Verdict => ({ ok: false, degraded: false, message });
 
 /** `alone` is the page's "N of the M deposits…" line; `savedDay` is e.g. "25 December 2026". */
-export function countVerdict(mode: "live" | "blocked", alone: string, savedDay: string): Verdict {
+export function countVerdict(mode: "live" | "blocked", alone: string, savedDay: string, strict = false): Verdict {
   if (mode === "blocked") {
     if (alone.includes(`(counted ${savedDay})`)) return ok(`blocked: saved count shown (counted ${savedDay})`);
     return fail(`blocked: expected the saved count "(counted ${savedDay})", page said: ${alone || "(nothing)"}`);
   }
   if (alone.includes("(counted just now)")) return ok("live: counted just now");
   const saved = alone.match(/\(counted ([^)]+)\)/);
+  // CI has an open network, so there a fallback is a fault and must turn the run red.
+  if (saved && strict) return fail(`live count expected (strict, CI), but the page fell back to its saved count (counted ${saved[1]})`);
   if (saved) return degraded(`live count unavailable (environment): this machine could not reach the public services, ` +
     `so the page fell back to its saved count (counted ${saved[1]}). Not a product failure; rerun where the network is open to check the live count.`);
   return fail(`live count unavailable and no saved count shown either; page said: ${alone || "(nothing)"}`);

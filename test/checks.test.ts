@@ -40,6 +40,10 @@ test("a live count that falls back to the saved figures is an environment warnin
   assert.match(v.message, /not a product failure/i);
   const live = countVerdict("live", saved.replace("25 December 2026", "just now"), "25 December 2026");
   assert.deepEqual([live.ok, live.degraded], [true, false]);
+  // On CI the network is open, so the same fallback fails.
+  const strict = countVerdict("live", saved, "25 December 2026", true);
+  assert.deepEqual([strict.ok, strict.degraded], [false, false]);
+  assert.equal(countVerdict("blocked", saved, "25 December 2026", true).ok, true);
   // No count at all is still a failure, and it says what the page said.
   const none = countVerdict("live", "", "25 December 2026");
   assert.equal(none.ok, false); assert.match(none.message, /no saved count shown/);

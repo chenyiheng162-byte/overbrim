@@ -81,3 +81,16 @@ test("a payment that went through is not reported as failed because the list cou
   assert.match($("w-now").textContent, /press Refresh/);
   assert.notEqual($("w-now").className, "bad");
 });
+
+test("a restored backup is not reported as failed because the list could not be read again", async () => {
+  let restored = false;
+  const { $ } = await page({
+    restore: async () => { restored = true; },
+    funds: async () => { if (restored) throw new Error("HTTP request failed."); return { usdt: 0n, bnb: 0n }; },
+  });
+  $("w-restore").onchange({ target: { files: [{ text: async () => "{}" }], value: "backup.json" } });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(restored, true);
+  assert.match($("w-now").textContent, /^Backup restored\..*press Refresh/);
+  assert.notEqual($("w-now").className, "bad");
+});

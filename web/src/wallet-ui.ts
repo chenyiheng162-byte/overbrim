@@ -138,8 +138,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     const input = e.target as HTMLInputElement, f = input.files?.[0];
     if (!f) return;
     try { await account!.restore(await f.text()); } catch { throw new Refused("This wallet cannot open that file"); } finally { input.value = ""; }
-    await refresh();
-    return "Backup restored.";
+    return after("Backup restored.");
   });
   $("w-size").replaceChildren(...SIZES.map((n) => new Option(`${n.toLocaleString("en-US")} ppUSDT`, String(n))));
 }

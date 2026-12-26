@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromeArgs, chromeCandidates, findChrome } from "../scripts/chrome.ts";
 import { countVerdict, doneVerdict } from "../scripts/live-count.ts";
+import { failureReason } from "../src/story.ts";
 
 test("Chrome is found on Linux, in a Playwright cache, and CHROME wins", () => {
   const only = (...paths: string[]) => (p: string) => paths.includes(p);
@@ -55,4 +56,15 @@ test("a saved run standing in for a live one is excused only when the count alre
   assert.equal(product.ok, false); assert.match(product.message, /not explained by the network/);
   assert.equal(doneVerdict("live", "failed", true).ok, false);
   assert.equal(doneVerdict("blocked", "live", false).ok, false);
+});
+
+
+test("a failure is one clause, so no sentence about it ends with a double full stop", () => {
+  for (const why of ["HTTP request failed.", "HTTP request failed..", "Failed to fetch", "The request timed out.", "node answered 503"])
+    assert.equal(failureReason(why), "a public service did not answer", why);
+  assert.equal(failureReason("Boom.."), "Boom");
+  assert.equal(failureReason("  spaced out.  "), "spaced out");
+  assert.equal(failureReason(""), "something went wrong");
+  for (const why of ["HTTP request failed.", "Boom.", "Boom.."])
+    assert.ok(!`That did not work: ${failureReason(why)}. Nothing was sent.`.includes(".."), why);
 });

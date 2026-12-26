@@ -34,6 +34,15 @@ export function appearsIn(r: Pick<SimReceipt, "tx" | "logs">, value: Hex | bigin
 
 export class TooSlow extends Error {}
 
+/** Why something failed, in one clause with no full stop of its own, so the
+ *  sentence built around it never ends "..". A service that did not answer is
+ *  named as such, whatever the library called it ("HTTP request failed."). */
+export function failureReason(why: string): string {
+  if (/HTTP request failed|Failed to fetch|Load failed|NetworkError|timed? ?out|took too long| answered \d{3}/i.test(why))
+    return "a public service did not answer";
+  return why.trim().slice(0, 200).replace(/[\s.]+$/, "") || "something went wrong";
+}
+
 export async function* story(round: Round, savings: bigint, bill: bigint, say: (s: string) => void): AsyncGenerator<Step> {
   const need = async () => { const d = await round.check(bill); const rate = await round.rate(); return { d, rate, jar: { spare: num((d.spare * rate) / 10n ** 18n), need: num(((d.bill + d.fee) * rate) / 10n ** 18n) } }; };
 

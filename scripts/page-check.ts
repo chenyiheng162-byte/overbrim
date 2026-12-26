@@ -91,8 +91,18 @@ try {
     if (out) await page.screenshot({ path: `${out}/${mode}-saved.png` });
     sent.length = 0;
     // A live run can be left for the saved one, and does not write over it afterwards.
-    await page.click("#run"); if (mode === "live") { await page.waitForTimeout(500); await page.click("#leave button"); } else await page.click("#saved"); await page.waitForTimeout(mode === "live" ? 8000 : 1000);
-    assert.match((await page.textContent("#now"))!, /^This is our saved run/); assert.equal(await page.locator("#steps .stamp").count(), 5);
+    await page.click("#run");
+    if (mode === "live") {
+      await page.waitForTimeout(500);
+      // When the network is unreachable the live run has already fallen back to
+      // the saved one and the leave button is gone: that is the environment
+      // case above, not a missing button. Only a live count makes it a failure.
+      try { await page.click("#leave button", { timeout: 5_000 }); }
+      catch (e) { if (!counted.degraded) throw e; console.log("WARNING live run already fell back to the saved run (environment)"); }
+    } else await page.click("#saved");
+    await page.waitForTimeout(mode === "live" ? 8000 : 1000);
+    assert.match((await page.textContent("#now"))!, counted.degraded ? /saved run/ : /^This is our saved run/);
+    assert.equal(await page.locator("#steps .stamp").count(), 5);
     sent.length = 0;
     const t0 = Date.now();
     await page.click("#run");

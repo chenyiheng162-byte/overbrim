@@ -35,6 +35,15 @@ try {
     console.log("   ", await page.textContent("#alone"));
     for (const id of ["#pay", "#wait"]) { const b = (await page.locator(id).boundingBox())!; assert.ok(b.y + b.height < 812, `${id} is below the first screen at ${b.y}`); }
     if (out) await page.screenshot({ path: `${out}/${mode}-start.png`, fullPage: mode === "blocked" });
+    if (mode === "blocked") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      for (const id of ["#pay", "#wait"]) {
+        const box = (await page.locator(id).boundingBox())!;
+        assert.ok(box.y >= 0 && box.y + box.height < 568 && box.x >= 0 && box.x + box.width <= 320, `${id} outside the short phone screen`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "short phone horizontal overflow");
+      await page.setViewportSize({ width, height: 812 });
+    }
     // Bad input is explained, not run.
     await page.fill("#bill", "abc"); assert.match((await page.textContent("#said"))!, /plain number/);
     // The reader plays the saver: refused, wait, paid, refused again. No download, no wallet.
@@ -93,6 +102,15 @@ try {
     await page.fill("#bill", "5");
     if (out) await page.screenshot({ path: `${out}/${mode}-saved.png` });
     sent.length = 0;
+    // White labels that extend past the water disappear into the white background.
+    await page.selectOption("#savings", "10000");
+    for (const jar of ["#play", "#stage"]) {
+      const labels = await page.locator(jar + " svg .in:not(.o)").evaluateAll((nodes) =>
+        nodes.map((node) => { const { x, width } = (node as SVGGraphicsElement).getBBox(); return { x, width }; }));
+      assert.equal(labels.length, 2);
+      for (const { x, width } of labels) assert.ok(width > 0 && x >= 70 && x + width <= 210, jar + " label runs outside the glass");
+    }
+    await page.selectOption("#savings", "5000");
     // A live run can be left for the saved one, and does not write over it afterwards.
     await page.click("#run");
     if (mode === "live") {

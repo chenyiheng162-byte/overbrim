@@ -10,16 +10,21 @@ const STATE = { ready: "ready", screening: "waiting for 0xbow's screening", decl
 
 /** `crowdWarning` says so when few real deposits could have paid a bill of this many USDT; empty otherwise. */
 export function walletPart(load: LoadFile, crowdWarning: (bill: number) => string) {
-  let account: Account | undefined, holdings: Holding[] = [], bill: Bill | undefined;
+  let account: Account | undefined, holdings: Holding[] | undefined, bill: Bill | undefined;
   /** Transactions the wallet has sent since the page opened, so that a later "no" is not reported as if nothing had happened. */
   let sent = 0;
   const line = $("w-now");
   const say = (t: string) => { line.className = ""; line.textContent = `${t}…`; };
   const button = (text: string, act: () => Promise<string | void>) => { const b = document.createElement("button"); b.type = "button"; b.className = "small quiet"; b.textContent = text; b.onclick = () => void busy(act); return b; };
+  let working = false;
+  const lock = (on: boolean) => {
+    working = on;
+    document.querySelectorAll<HTMLButtonElement | HTMLInputElement>("#wallet button, #w-restore").forEach((control) => { control.disabled = on; });
+  };
   /** One thing at a time. The result, or what went wrong, stays on screen. */
   async function busy(act: () => Promise<string | void>) {
-    const all = [...document.querySelectorAll<HTMLButtonElement>("#wallet button")];
-    all.forEach((b) => { b.disabled = true; });
+    if (working) return;
+    lock(true);
     const before = sent;
     try { line.textContent = (await act()) ?? ""; line.className = ""; }
     catch (e: any) {
@@ -33,7 +38,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
         : "";
       const said = failureReason(why);
       line.textContent = known || `That did not work: ${said}. ${account ? "Press Refresh to see where your money is before trying again." : "Nothing was sent. Try connecting again in a minute."}`;
-    } finally { document.querySelectorAll<HTMLButtonElement>("#wallet button").forEach((b) => { b.disabled = false; }); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
+    } finally { lock(false); line.scrollIntoView({ block: "nearest" }); document.body.dataset.wallet = String(Number(document.body.dataset.wallet ?? 0) + 1); }
   }
   /** Money has moved by now, so a list that cannot be read again must not be reported as the action failing. */
   async function after(done: string) {
@@ -43,8 +48,12 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
   async function refresh() {
     say("Reading the pool");
     bill = undefined; $("w-pay").hidden = true;
-    holdings = await account!.holdings();
+    // A partial read cannot tell us which actions are still available.
+    holdings = undefined; $("w-who").textContent = ""; $("w-list").replaceChildren();
+    const next = await account!.holdings();
     const { usdt, bnb } = await account!.funds();
+    const loose = await account!.wrapped();
+    holdings = next;
     $("w-who").textContent = `${account!.address}: ${usd(usdt)} USDT, ${usd(bnb, 4)} BNB in the wallet`;
     $("w-list").replaceChildren(...holdings.map((h) => {
       const li = document.createElement("li"), p = document.createElement("p");
@@ -54,7 +63,6 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
         : button("Leave now, in public", async () => { await account!.exit(h, say); return after("Done. The USDT is in your wallet."); }));
       return li;
     }));
-    const loose = await account!.wrapped();
     if (loose > 0n) {
       const li = document.createElement("li"), p = document.createElement("p");
       p.textContent = `${usd(loose, 4)} ppUSDT is in this wallet, outside the pool.`;
@@ -85,6 +93,7 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
 
   $("w-check").onclick = () => void busy(async () => {
     bill = undefined; $("w-pay").hidden = true;
+    if (!holdings) throw new Refused("Press Refresh to read your savings before checking the bill.");
     say("Reading the request and asking the relayer for its fee");
     const b = await account!.readBill($<HTMLTextAreaElement>("w-bill").value);
     const from = best();
@@ -96,11 +105,11 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     bill = b; $("w-pay").hidden = false; $("w-pay").textContent = `Pay ${dollars(d.bill)} USDT privately`;
     return `The interest covers it: ${dollars(d.bill)} USDT for the bill, ${dollars(d.fee)} for the relayer. Your savings stay whole. ${crowdWarning(Number((d.bill * from.worth) / from.shares) / 1e18)}`.trim();
   });
-  const best = () => holdings.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
+  const best = () => holdings?.filter((h) => h.state === "ready" && h.putIn !== undefined).sort((a, b) => (a.spare! < b.spare! ? 1 : -1))[0];
   // Editing the request after a check voids that check: the pay button goes,
   // and the line that said the interest covers it must not stay up either.
   $("w-bill").oninput = () => {
-    if (bill) line.textContent = "The request changed, so the check no longer applies. Check the bill again.";
+    if (bill && !working) line.textContent = "The request changed, so the check no longer applies. Check the bill again.";
     bill = undefined; $("w-pay").hidden = true;
   };
   // Likewise a request written for one amount must not be copied or backed up
@@ -109,8 +118,10 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
   $("w-pay").onclick = () => void busy(async () => {
     const from = best();
     if (!bill || !from) throw new Refused("Check the bill first");
-    const hash = await account!.pay(bill, from, say);
-    bill = undefined; $("w-pay").hidden = true; $<HTMLTextAreaElement>("w-bill").value = "";
+    const paying = bill;
+    const hash = await account!.pay(paying, from, say);
+    const input = $<HTMLTextAreaElement>("w-bill");
+    if (input.value.trim() === paying.raw) input.value = "";
     return after(`Paid. The relayer's transaction is ${hash}.`);
   });
 

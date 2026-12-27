@@ -95,7 +95,7 @@ function drawJar(where: "play" | "stage", savings: string, jar?: Step["jar"]) {
   const h = jar ? Math.min(105, (jar.spare / jar.need) * 70) : 0;
   const over = part<SVGRectElement>("over");
   over.setAttribute("y", String(130 - h)); over.setAttribute("height", String(h));
-  part("s").textContent = savings ? `${savings} ppUSDT` : "";
+  part("s").textContent = savings;
   part("o").textContent = jar && jar.spare >= 0.01 ? `+${nf(Math.floor(jar.spare * 100) / 100, 2)}` : "";
 }
 /** `saved` is the day of a saved run. It is printed on every step, so a step on its own cannot pass for a live one. */

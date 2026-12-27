@@ -46,6 +46,12 @@ test("Pay, Wait and the saved run work even if no request ever answers", async (
   assert.equal($("steps").children.length, 5);
   assert.match($("now").textContent, /^This is our saved run/);
 
+  $("savings").value = "10000";
+  $("savings").dispatch("input");
+  assert.equal($("#play svg .s").textContent, "10,000");
+  assert.equal($("#stage svg .s").textContent, "5,000");
+  assert.equal(page.match(/<text class="in unit"[^>]*>ppUSDT<\/text>/g)?.length, 2);
+
   $("savings").value = "10";
   $("savings").dispatch("input");
   $("run").dispatch("click");

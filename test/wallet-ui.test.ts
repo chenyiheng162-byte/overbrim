@@ -9,7 +9,8 @@ const E18 = 10n ** 18n;
 
 /** Just enough of an element for the wallet part. */
 function element(): any {
-  return { value: "", textContent: "", className: "", hidden: false, disabled: false, dataset: {}, append() {}, replaceChildren() {}, scrollIntoView() {} };
+  return { value: "", textContent: "", className: "", hidden: false, disabled: false, dataset: {}, children: [],
+    append(...items: any[]) { this.children.push(...items); }, replaceChildren(...items: any[]) { this.children = items; }, scrollIntoView() {} };
 }
 
 /** Opens the wallet part with a fake account whose methods are `over`, and returns the page. */
@@ -17,7 +18,7 @@ async function page(over: Record<string, unknown>) {
   const els = new Map<string, any>();
   const $ = (id: string) => els.get(id) ?? els.set(id, element()).get(id);
   Object.assign(globalThis, {
-    document: { getElementById: $, createElement: element, querySelectorAll: () => [], body: element() },
+    document: { getElementById: $, createElement: element, querySelectorAll: (sel: string) => sel.includes("#w-restore") ? [$("w-restore")] : [], body: element() },
     window: { ethereum: { request: async () => null } },
     Option: class {},
   });
@@ -93,4 +94,57 @@ test("a restored backup is not reported as failed because the list could not be 
   assert.equal(restored, true);
   assert.match($("w-now").textContent, /^Backup restored\..*press Refresh/);
   assert.notEqual($("w-now").className, "bad");
+});
+
+test("a pending refresh cannot race a backup restore or a second refresh", async () => {
+  let reads = 0, restores = 0;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { $, press } = await page({
+    wrapped: async () => { if (++reads > 1) await held; return 0n; },
+    restore: async () => { restores++; },
+  });
+  await press("w-refresh");
+  assert.equal($("w-restore").disabled, true);
+  assert.equal($("w-list").children.length, 0);
+  $("w-restore").onchange({ target: { files: [{ text: async () => "{}" }] } });
+  await press("w-refresh");
+  assert.deepEqual([reads, restores], [2, 0]);
+  release();
+  await tick();
+  assert.equal($("w-restore").disabled, false);
+  assert.equal($("w-list").children.length, 1);
+});
+
+test("an interrupted refresh leaves no previous balance or actions in view", async () => {
+  let offline = false;
+  const { $, press } = await page({
+    wrapped: async () => { if (offline) throw new Error("HTTP request failed."); return 0n; },
+  });
+  assert.equal($("w-list").children.length, 1);
+  offline = true;
+  await press("w-refresh");
+  assert.match($("w-now").textContent, /Press Refresh/);
+  assert.equal($("w-who").textContent, "");
+  assert.equal($("w-list").children.length, 0);
+  $("w-bill").value = "a request";
+  await press("w-check");
+  assert.equal($("w-pay").hidden, true);
+  assert.match($("w-now").textContent, /Press Refresh/);
+});
+
+test("finishing a payment leaves a newly pasted request intact and unchecked", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { $, press } = await page({ pay: async () => { await held; return "0xabc"; } });
+  $("w-bill").value = "first request";
+  await press("w-check");
+  await press("w-pay");
+  $("w-bill").value = "next request";
+  $("w-bill").oninput();
+  release();
+  await tick();
+  assert.match($("w-now").textContent, /^Paid\./);
+  assert.equal($("w-bill").value, "next request");
+  assert.equal($("w-pay").hidden, true);
 });

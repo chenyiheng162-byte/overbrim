@@ -11,7 +11,8 @@ interface Facts { apr30: number; rate: number; relayFee: number; deposits: numbe
 interface Recorded extends Facts { time: number; block: number; savings: string; bill: string; steps: Step[] }
 declare const __REPO__: string;
 
-const recorded: Promise<Recorded> = fetch("./recorded.json").then((r) => r.json());
+declare const __RECORDED__: Recorded;
+const recorded = __RECORDED__;
 let data: Promise<PublicData> | undefined;
 let readAt = 0;
 /** Public nodes forget old state, so a fresh block is taken when the last one is over ten minutes old. */
@@ -33,7 +34,12 @@ function inputs() {
   try { return { s: parseAmount($<HTMLSelectElement>("savings").value, 10, 100_000), b: parseAmount($<HTMLInputElement>("bill").value, 0.01, 1000) }; }
   // No stale figures for a bill that is no longer readable: the monthly-cost
   // line and the crowd count described the old bill, so they go too.
-  catch (e) { say((e as Error).message, "bad"); $("few").textContent = ""; $("basis").textContent = ""; $("crowd").textContent = ""; return undefined; }
+  catch (e) {
+    say((e as Error).message, "bad");
+    $("few").textContent = ""; $("basis").textContent = ""; $("crowd").textContent = "";
+    $("wait").textContent = "Wait"; $("cannot").textContent = "";
+    return undefined;
+  }
 }
 function say(text: string, cls = "", you = "", world = "") {
   $("said").textContent = text; $("said").className = cls;
@@ -123,8 +129,8 @@ const load: LoadFile = (cid, url) => {
 const day = (r: Recorded) => new Date(r.time * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Shows the saved run, which `npm run round -- 5000 5 web/public/recorded.json` made. Says why, and that it is saved. */
-async function showSaved(why: string): Promise<Step[]> {
-  const r = await recorded;
+function showSaved(why: string): Step[] {
+  const r = recorded;
   $("stage").hidden = false; $("stage").className = "stage old"; $("bar").hidden = $("leave").hidden = true;
   $("now").textContent = `${why} ${nf(Number(r.savings))} ppUSDT and a ${r.bill} USDT bill, from ${day(r)} at block ${r.block.toLocaleString("en-US")}. Nothing in it was computed just now.`;
   $("steps").replaceChildren(); r.steps.forEach((s) => addStep(s, day(r)));
@@ -176,7 +182,7 @@ async function run(savings: bigint, bill: bigint) {
     now.className = "bad";
     if (e instanceof TooSlow) { now.textContent = e.message; mode = "too-slow"; }
     else {
-      done.splice(0, done.length, ...await showSaved(`The live run stopped: ${failureReason((e as Error).message)}. Below is our saved run instead,`)); mode = "recorded";
+      done.splice(0, done.length, ...showSaved(`The live run stopped: ${failureReason((e as Error).message)}. Below is our saved run instead,`)); mode = "recorded";
     }
   } finally { clearInterval(clock); }
   if (allOk(done)) showVerdict();
@@ -187,12 +193,12 @@ async function run(savings: bigint, bill: bigint) {
 
 $("savings").replaceChildren(...SIZES.map((n) => new Option(nf(n), String(n), n === 5000, n === 5000)));
 walletPart(load, crowdWarning);
-$("saved").addEventListener("click", async () => {
+$("saved").addEventListener("click", () => {
   $("cannot").textContent = "";
   turn++; // a live run in progress is set aside; what it has downloaded is kept
   $<HTMLButtonElement>("run").disabled = false; $("run").textContent = "Run it, no wallet";
   $("now").className = ""; $("verdict").hidden = true;
-  if (allOk(await showSaved("This is our saved run, shown at once:"))) showVerdict();
+  if (allOk(showSaved("This is our saved run, shown at once:"))) showVerdict();
   $("stage").scrollIntoView();
   document.body.dataset.done = "recorded";
 });
@@ -225,11 +231,11 @@ if (__REPO__) { const a = el("a", "Source code and README") as HTMLAnchorElement
 drawJar("play", "5,000");
 void (async () => {
   // The saved figures first, so that the page works at once; the live ones replace them, but never in the middle of a game.
-  const reading = freshData();
-  const r = await recorded; facts = r; savedOn = day(r);
+  facts = recorded; savedOn = day(recorded);
   table(true); showAlone();
+  for (const id of ["pay", "wait", "run", "saved", "w-connect"]) $<HTMLButtonElement>(id).disabled = false;
   try {
-    const d = await reading;
+    const d = await freshData();
     const rate = d.rates.at(-1)!.rate;
     const apr = trailingApr(d.rates, 30);
     if (!apr) throw new Error("rate history is too short");
@@ -237,7 +243,7 @@ void (async () => {
       alone: d.deposits.filter((x) => depositsThatFit(worth(x.shares, rate) - x.assets, d.deposits, rate) === 1).length,
       earned: earnings(d.deposits, rate) };
     live = true;
-    if (game!.day === 0 && $("seen").hidden) table(true); else table();
+    if (game?.day === 0 && $("seen").hidden) table(true); else table();
     showAlone();
   } catch (e) { console.warn(e); }
   document.body.dataset.ready = live ? "live" : "saved";

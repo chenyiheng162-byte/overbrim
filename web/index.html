@@ -32,10 +32,10 @@
       <form id="form">
         <label>Savings, ppUSDT <select id="savings"></select></label>
         <label>Bill, USDT <input id="bill" inputmode="decimal" value="5" autocomplete="off"></label>
-        <button id="pay" type="submit">Pay the bill</button>
-        <button id="wait" class="quiet" type="button">Wait</button>
+        <button id="pay" disabled type="submit">Pay the bill</button>
+        <button id="wait" disabled class="quiet" type="button">Wait</button>
       </form>
-      <p id="said" role="status">Day 0. Press Pay the bill and see what happens.</p>
+      <p id="said" role="status">Loading the demo… No wallet needed.</p>
       <div id="seen" class="two" hidden><div><b>What you know</b><p id="seen-you"></p></div><div><b>What everyone else sees</b><p id="seen-world"></p></div></div>
       <p id="few" class="real"></p>
       <p class="real" id="basis"></p>
@@ -45,7 +45,7 @@
   <section class="try" id="proof" aria-label="The same round on the real contracts">
     <h2>Now see it hold on the real contracts</h2>
     <p>The same savings and bill, with real zero-knowledge proofs made in this tab. A public node runs 0xbow's official mainnet contracts on BNB Chain's current state. <b>Test money, no wallet, nothing broadcast.</b></p>
-    <p class="go"><button id="run" type="button">Run it, no wallet</button> <button id="saved" class="quiet" type="button">Show a saved run</button></p>
+    <p class="go"><button id="run" disabled type="button">Run it, no wallet</button> <button id="saved" disabled class="quiet" type="button">Show a saved run</button></p>
     <p id="cannot" role="status"></p>
     <p class="real">A first run downloads about 47 MB and takes from half a minute to several minutes, depending on your connection and how busy the computer is. The saved run opens at once, and you can switch to it at any time. The contracts use the rate of this moment, not of the last 30 days, so they may need a few days more or less than the part above.</p>
     <p class="links"><a href="./overbrim-demo.mp4">Watch the 80-second video</a> · <a href="#why">Why not just withdraw the interest?</a> · <a href="#wallet">Use your own wallet</a></p>
@@ -74,7 +74,7 @@
   <section id="wallet" class="try">
     <h2>Use it with your own wallet</h2>
     <p class="untested"><span class="badge">Not tested with real money</span> <b>Real money on BNB Chain mainnet, through 0xbow's own screening and relayer.</b> We have tested this part only on a simulated chain and have never moved real money with it. Start with the smallest size, about 10 USDT, and a wallet you use for nothing else in Privacy Pools.</p>
-    <button id="w-connect" type="button">Connect a wallet</button>
+    <button id="w-connect" disabled type="button">Connect a wallet</button>
     <p id="w-now" role="status"></p>
     <div id="w-panel" hidden>
       <p id="w-who"></p>

@@ -62,7 +62,7 @@ It refuses, before any money moves, wallets that sign the same message different
 ## Tests
 
 ```sh
-npm test                      # 40 offline tests
+npm test                      # 41 offline tests
 npm run test:live             # needs the internet: the demo round, forged payments, and the wallet code end to end
 npm run build
 npm run page-check            # the built page in headless Chrome: refused, wait, paid by hand; then live with every circuit file refused once, then with every node and 0xbow's service blocked

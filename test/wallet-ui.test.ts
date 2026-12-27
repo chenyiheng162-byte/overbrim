@@ -148,3 +148,13 @@ test("finishing a payment leaves a newly pasted request intact and unchecked", a
   assert.equal($("w-bill").value, "next request");
   assert.equal($("w-pay").hidden, true);
 });
+
+// 0xbow's feed can list a deposit later than the chain shows its note, so right after Save the cost is unknown.
+test("a deposit of ours that the feed has not listed yet is not called a payment to us", async () => {
+  const note = { commitment: "0x1", label: "0x1", shares: 10n * E18, worth: 10n * E18 };
+  const { $ } = await page({ holdings: async () => [{ ...note, state: "screening" }, { ...note, commitment: "0x2", state: "ready" }] });
+  const [waiting, paid] = $("w-list").children.map((li: any) => li.children[0].textContent);
+  assert.doesNotMatch(waiting, /Paid to you|Savings/);
+  assert.match(waiting, /^In the pool: worth 10\.0000 USDT\..*waiting for 0xbow's screening/);
+  assert.match(paid, /^Paid to you: 10\.0000 USDT\./);
+});

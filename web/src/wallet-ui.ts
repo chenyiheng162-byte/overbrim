@@ -57,7 +57,8 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
     $("w-who").textContent = `${account!.address}: ${usd(usdt)} USDT, ${usd(bnb, 4)} BNB in the wallet`;
     $("w-list").replaceChildren(...holdings.map((h) => {
       const li = document.createElement("li"), p = document.createElement("p");
-      p.textContent = h.putIn === undefined ? `Paid to you: ${usd(h.worth, 4)} USDT. Status: ${STATE[h.state]}.`
+      // A payment to us is spendable at once. Cost unknown and not yet approved means a deposit the feed has not listed.
+      p.textContent = h.putIn === undefined ? `${h.state === "ready" ? "Paid to you:" : "In the pool: worth"} ${usd(h.worth, 4)} USDT.${h.state === "ready" ? "" : " 0xbow's feed does not say what it cost, so savings and interest are not shown."} Status: ${STATE[h.state]}.`
         : `Savings: worth ${usd(h.worth, 4)} USDT, put in ${usd(h.putIn, 4)}. Above the brim: ${usd((h.spare! * h.worth) / h.shares, 4)}. Status: ${STATE[h.state]}.`;
       li.append(p, h.state === "ready" ? button(h.putIn === undefined ? "Cash out to this wallet" : "Take all of it out", async () => { await account!.cashOut(h, say); return after("Done. The USDT is in your wallet."); })
         : button("Leave now, in public", async () => { await account!.exit(h, say); return after("Done. The USDT is in your wallet."); }));

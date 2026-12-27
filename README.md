@@ -14,11 +14,11 @@ A club, a small DAO or an open-source project often keeps a reserve and pays a h
 
 The page has three parts:
 
-- **The rule, by hand.** Steps 1 and 2. This is arithmetic: the app's own rule at the real exchange rate, moved forward at the last 30 days' rate. It needs no download, and nothing is proved or sent.
-- **A demo on the real contracts.** It runs 0xbow's official v2 contracts on BNB Chain mainnet, at the current block, through a public node's `eth_simulateV1`. The proofs are real and made in your browser. The money is not, and nothing is broadcast.
+- **The rule, by hand.** Steps 1 and 2. This is arithmetic: the app's own rule at the real exchange rate, moved forward at the last 30 days' rate. Once the page loads, Pay, Wait and the saved run need no further download. The hands-on demo makes no proof and sends no transaction.
+- **A demo on the real contracts.** It runs 0xbow's official v2 contracts at the pool's BNB Chain snapshot block through a public node's `eth_simulateV1`. The page reuses the snapshot for up to ten minutes. The proofs are real and made in your browser. The money is not, and nothing is broadcast.
 - **The app, with your own wallet and real money.** It uses 0xbow's own screening service and relayer.
 
-> **We have not moved real money with it.** The wallet part is tested only against a simulated chain (see [Tests](#tests)). Start with the smallest size, about 10 USDT. AI-assisted build. Unofficial, not affiliated with 0xbow.
+> **We have not moved real money with it.** The wallet part is tested only against a simulated chain (see [Tests](#tests)). Start with the smallest size, about 10 USDT. Unofficial, not affiliated with 0xbow.
 
 ## Why not just withdraw the interest?
 
@@ -38,7 +38,7 @@ A run takes five steps:
 4. **Pay.** The relayer's address submits the private transfer. The page then searches that transaction's input and logs for the saver, the payee, the bill and the savings, and checks that the savings are still whole.
 5. **Cash out.** The payee finds the payment by scanning, then withdraws plain USDT.
 
-The first run downloads about 47 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop under heavy load, download included, the page has needed anything from 22 seconds to over six minutes. The page counts the seconds and the megabytes, and you can switch to the saved run at any time. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; a host that sends nothing for 15 seconds is left for the mirror at once. The SDK's checksum is applied either way. If a service is down, the page says so and shows the saved run, labelled as saved. A bill the interest could never cover is turned away before anything is downloaded.
+The first run downloads about 47 MB of circuit files. On an idle Apple laptop with those files cached, the same steps took about 15 seconds from the command line. On the same laptop under heavy load, download included, the page has needed anything from 22 seconds to over six minutes. The page counts the seconds and the megabytes, and you can switch to the saved run at any time. GitHub sometimes refuses one of the files, so each is asked for again and then taken from an IPFS mirror; a host that sends nothing for 15 seconds is left for the mirror at once. The SDK's checksum is applied either way. If a network error stops the simulation, the page explains what happened and shows the saved run with its original figures and date. Bills far outside the two-year limit are flagged before any circuit download.
 
 ```sh
 npm ci                        # Node 22 or newer
@@ -46,6 +46,8 @@ npm run round -- 5000 5       # the same round in a terminal: savings in ppUSDT,
 ```
 
 ## Use it with a wallet
+
+Use one tab at a time for a given wallet. The list does not update automatically after activity in another tab. Press **Refresh** to read it again.
 
 1. **Connect and sign.** One free signature derives your pool keys. The message is 0xbow's own reference message, so your savings are not tied to this page.
 2. **Save.** Pick a size and confirm in your wallet. The first time also registers your keys. 0xbow then screens the deposit.
@@ -60,7 +62,7 @@ It refuses, before any money moves, wallets that sign the same message different
 ## Tests
 
 ```sh
-npm test                      # 35 offline tests
+npm test                      # 40 offline tests
 npm run test:live             # needs the internet: the demo round, forged payments, and the wallet code end to end
 npm run build
 npm run page-check            # the built page in headless Chrome: refused, wait, paid by hand; then live with every circuit file refused once, then with every node and 0xbow's service blocked
@@ -90,7 +92,7 @@ The rule itself is small and lives in [`src/budget.ts`](src/budget.ts). ppUSDT h
 
 ## What is real in the demo and what is not
 
-- **Real:** the contracts and their state, the verifiers, the SDK, the proofs, the pool tree and approval list from 0xbow's public service (both rebuilt and compared with the chain), the rate history, and the relayer's fee quote (a saved quote is used if the relayer does not answer).
+- **Real:** the contracts and their state, the verifiers, the SDK, the proofs, the pool tree and approval list from 0xbow's public service (both rebuilt and compared with the chain), the rate history, and the relayer's fee quote (the simulation uses a saved fee from 24 December 2026 if a fresh quote is unavailable).
 - **Simulated:** the test USDT and gas money (a storage override for the throwaway key), every transaction, and time. Aave's rate stays where it is at that block; in reality it moves.
 - **Stood in for:** 0xbow's screening. A stand-in address gets the poster role by a storage override and adds this one deposit to 0xbow's real list. The payment is sent from the real relayer's address inside the simulation; the relayer itself is only asked for a quote.
 
@@ -113,3 +115,5 @@ The rule itself is small and lives in [`src/budget.ts`](src/budget.ts). ppUSDT h
 ## Licences
 
 MIT for this repository. The built page includes GPL-3.0 libraries used by the SDK (see [`NOTICE.txt`](web/public/NOTICE.txt)). 0xbow's circuit files (GPL-3.0) are downloaded, not redistributed. 0xbow's contracts are called where they are deployed; none of their source is copied here. The key message comes from 0xbow's MIT-licensed sample app.
+
+AI-assisted build.

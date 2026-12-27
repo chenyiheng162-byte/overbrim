@@ -149,3 +149,12 @@ test("every repo path linked from the README and the page exists", () => {
     ["no/such.ts", "gone.md"]);
   assert.equal(existsSync(new URL("no/such.ts", root)), false);
 });
+
+test("the demo distinguishes the pool snapshot and the saved fee from current data", () => {
+  for (const file of ["README.md", "SUBMISSION.md", "web/index.html"]) {
+    const copy = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.ok(/snapshot block/i.test(copy), file);
+    assert.ok(/saved (fee|quote)/i.test(copy), file);
+    assert.ok(!/at the current block|BNB Chain's current state/.test(copy), file);
+  }
+});

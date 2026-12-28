@@ -55,14 +55,14 @@ Use one tab at a time for a given wallet. The list does not update automatically
 4. **Get paid.** The payee writes a request on the same page, sends you the text, and later cashes out. The secrets to collect are kept in that browser, sealed with the wallet's signature, and can be saved as a backup file.
 5. **Leave.** Take everything out at any time. If screening declines a deposit, or has not finished, the public exit still works.
 
-It refuses, before any money moves, wallets that sign the same message differently each time and wallets already registered in Privacy Pools with other keys, because their savings could get stuck. It also refuses a wallet that has too little BNB for the network fees before the first transaction, and it offers BNB Chain to a wallet that has never heard of it. It refuses a request that has already been paid, and it does not trust a relayer's "done" until the chain shows your note was spent.
+It refuses, before any money moves, wallets that sign the same message differently each time and wallets already registered in Privacy Pools with other keys, because their savings could get stuck. It also refuses a wallet that has too little BNB for the network fees before the first transaction, and it offers BNB Chain to a wallet that has never heard of it. It refuses a request that has already been paid, and it does not trust a relayer's "done" until the chain shows your note was spent. A transaction you cancel or replace in the wallet is not reported as done.
 
 **Sizes.** Deposits come in standard share amounts (10, 100, 1,000, 5,000 or 10,000 ppUSDT). A round USDT amount would buy a share count that records the day's rate, which [0xbow's docs](https://docs.privacypools.com/concepts/yield-shares) ask apps to avoid. This helps only as far as others use the same sizes.
 
 ## Tests
 
 ```sh
-npm test                      # 41 offline tests
+npm test                      # 45 offline tests
 npm run test:live             # needs the internet: the demo round, forged payments, and the wallet code end to end
 npm run build
 npm run page-check            # the built page in headless Chrome: refused, wait, paid by hand; then live with every circuit file refused once, then with every node and 0xbow's service blocked

@@ -2,7 +2,7 @@
 import { parseUnits } from "viem";
 import { SIZES } from "../../src/budget.ts";
 import type { LoadFile } from "../../src/pool.ts";
-import { Account, Refused, type Bill, type Holding, type Provider } from "../../src/wallet.ts";
+import { Account, Refused, REPLACED, type Bill, type Holding, type Provider } from "../../src/wallet.ts";
 import { failureReason, parseAmount, usd } from "../../src/story.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -32,7 +32,9 @@ export function walletPart(load: LoadFile, crowdWarning: (bill: number) => strin
       line.className = "bad";
       const declined = [e?.code, e?.cause?.code, e?.cause?.cause?.code].includes(4001) || /user (rejected|denied)/i.test(String(e?.message));
       const why = String(e?.shortMessage ?? e?.message ?? e);
+      // The SDK wraps what its own waits throw, so a replaced transaction is known by its sentence.
       const known = e instanceof Refused ? e.message
+        : why.includes(REPLACED) ? REPLACED
         : declined ? (sent > before ? `You declined in the wallet. ${sent - before} earlier transaction${sent - before === 1 ? " was" : "s were"} already sent. Press Refresh to see where your money is.` : "You declined in the wallet. Nothing was sent.")
         : e?.code === -32002 ? "Your wallet already has a request waiting. Open the wallet, answer it, then try again."
         : "";

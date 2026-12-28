@@ -1,7 +1,7 @@
 // The wallet part's buttons, with a stand-in page and account. No browser and no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Account } from "../src/wallet.ts";
+import { Account, REPLACED } from "../src/wallet.ts";
 import { walletPart } from "../web/src/wallet-ui.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -157,4 +157,10 @@ test("a deposit of ours that the feed has not listed yet is not called a payment
   assert.doesNotMatch(waiting, /Paid to you|Savings/);
   assert.match(waiting, /^In the pool: worth 10\.0000 USDT\..*waiting for 0xbow's screening/);
   assert.match(paid, /^Paid to you: 10\.0000 USDT\./);
+});
+
+test("a cancelled transaction is said plainly, also when the SDK has wrapped it", async () => {
+  const { $, press } = await page({ save: async () => { throw new Error(`Wait for receipt failed: ${REPLACED}`); } });
+  await press("w-save");
+  assert.equal($("w-now").textContent, REPLACED);
 });

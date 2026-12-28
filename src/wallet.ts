@@ -50,6 +50,20 @@ export interface Bill { tag: Hex; shares: bigint; worth: bigint; raw: string }
 /** Refusals a person can act on. Everything else is a failure of some service. */
 export class Refused extends Error {}
 
+export const REPLACED = "A transaction was cancelled or replaced in your wallet, so this step was not finished. Press Refresh to see where your money is.";
+/** For a cancelled or swapped-out transaction viem answers with the other one's receipt, which reads as success. Only a speed-up is still ours.
+ *  Others' transactions, such as the relayer's, are left to the SDK, which looks for our note in the receipt. */
+export function refuseReplaced<C extends { waitForTransactionReceipt: (a: any) => Promise<any> }>(client: C, owner: string): C {
+  const wait = client.waitForTransactionReceipt.bind(client);
+  client.waitForTransactionReceipt = async (a: any) => {
+    let other = false;
+    const receipt = await wait({ ...a, onReplaced: (r: { reason: string; replacedTransaction: { from: string } }) => { other = r.reason !== "repriced" && r.replacedTransaction.from.toLowerCase() === owner.toLowerCase(); } });
+    if (other) throw new Refused(REPLACED);
+    return receipt;
+  };
+  return client;
+}
+
 export class Account {
   private constructor(
     readonly address: Address, private readonly provider: Provider, private readonly signature: Hex,
@@ -81,7 +95,7 @@ export class Account {
     const address = (await wallet.getAddresses())[0]; // checksummed
     const signature = await Account.sign(provider, address);
     const keys = new CryptoService().deriveKeysFromSignature({ signature, signerAddress: address, addressHash: keyRequest(address).message.addressHash, revocableKeyIndex: "0x0" } as never) as any;
-    const client = createPublicClient({ chain: bsc, transport: o.transport ?? http(READ_RPC) });
+    const client = refuseReplaced(createPublicClient({ chain: bsc, transport: o.transport ?? http(READ_RPC) }), address);
     const registered = await client.readContract({ address: ADDR.keystore, abi: ABI, functionName: "viewingKeys", args: [address] });
     if (BigInt(registered) !== 0n && BigInt(registered) !== BigInt(keys.viewingPublicKey))
       throw new Refused("This wallet is already registered in Privacy Pools with other keys, so money saved here could not be spent. Use another wallet.");

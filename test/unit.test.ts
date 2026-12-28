@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
@@ -168,4 +170,10 @@ test("the deposits that could have paid a bill are counted from their interest, 
 test("the lockfile installs from the public npm registry, not a regional mirror", () => {
   const lock = readFileSync(new URL("../package-lock.json", import.meta.url), "utf8");
   assert.deepEqual([...new Set([...lock.matchAll(/"resolved": "https:\/\/([^/"]+)/g)].map((m) => m[1]))], ["registry.npmjs.org"]);
+});
+
+test("the command-line round answers a mistyped amount with one line, not a stack trace", () => {
+  const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/round.ts", "abc", "5"], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.trim(), "round failed: Enter a plain number, like 5 or 12.50");
 });

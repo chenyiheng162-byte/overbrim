@@ -6,6 +6,11 @@ import { depositsThatFit, earnings, trailingApr, worth } from "../src/budget.ts"
 import { readPublicData, Round } from "../src/pool.ts";
 import { parseAmount, story, type Step } from "../src/story.ts";
 import { diskCache } from "./cache.ts";
+// A mistyped amount or a service out of reach gets one line, not a stack trace.
+process.on("uncaughtException", (e: any) => {
+  console.error(`round failed: ${e?.shortMessage ?? e?.message ?? e}${e?.cause?.message ? ` (${e.cause.message})` : ""}`);
+  process.exit(1);
+});
 const [savings, bill] = [parseAmount(process.argv[2] ?? "5000", 10, 1e6), parseAmount(process.argv[3] ?? "5", 0.01, 1e5)];
 const t0 = Date.now();
 const at = () => `${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s`;

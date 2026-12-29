@@ -190,3 +190,8 @@ test("a deposit the router prices above the wallet's USDT stops before any appro
   await assert.rejects(stub.save(10n ** 19n, () => {}), (e) => e instanceof Refused && /router asks 10\.01 USDT.*holds 10\. No USDT/.test(e.message));
   assert.equal(sent.length, 0);
 });
+
+test("an address in a failed run's message cannot widen a phone page", () => {
+  const css = readFileSync(new URL("../web/src/style.css", import.meta.url), "utf8");
+  assert.match(css, /^#now\{[^}]*overflow-wrap:anywhere/m);
+});

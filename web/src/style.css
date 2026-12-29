@@ -21,7 +21,8 @@ svg{display:block;width:100%;height:auto}svg text{font:600 14px "Avenir Next",Av
 .water{fill:var(--water)}.over{fill:var(--over);transition:y .9s ease,height .9s ease}.glass{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .brim{stroke:var(--ink);stroke-width:3}.need{stroke:var(--over-ink);stroke-width:2.5;stroke-dasharray:6 5}svg .need-t{fill:var(--over-ink)}
 svg .sub{font-size:12px;font-weight:500}svg .in{fill:#fff;text-anchor:middle;font-size:19px;font-weight:700}svg .o{font-size:14px;fill:var(--ink)}
-#now{font-weight:600;min-height:1.5em;margin:0 0 6px}#now.bad{color:var(--bad)}progress{width:100%;height:8px;accent-color:var(--water);margin-bottom:10px}
+/* A failed live run quotes the error, which can hold an address: break it rather than widen the page. */
+#now{overflow-wrap:anywhere;font-weight:600;min-height:1.5em;margin:0 0 6px}#now.bad{color:var(--bad)}progress{width:100%;height:8px;accent-color:var(--water);margin-bottom:10px}
 #steps{list-style:none;margin:0;padding:0}
 #steps li{background:var(--card);border-radius:12px;padding:14px 18px;margin-bottom:12px;scroll-margin-top:12px}
 #steps h3{font-size:19px;margin:0 0 8px}.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.two p{font-size:15.5px;margin:0}

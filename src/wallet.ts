@@ -192,6 +192,9 @@ export class Account {
     await this.register(say);
     say("Building the deposit proof in this tab");
     const prep = await this.session.yield.deposit.prepareYieldDeposit({ value: shares });
+    // The router's own price can be above the estimate from the rate. Stop before an approval that the deposit could not use.
+    const short: bigint = prep.underlyingNeeded - usdt;
+    if (short > 0n) throw new Refused(`The router asks ${Number((prep.underlyingNeeded + 10n ** 16n - 1n) / 10n ** 16n) / 100} USDT for this deposit and the wallet holds ${Number(usdt / 10n ** 16n) / 100}. No USDT was moved.`);
     for (const tx of prep.approvalTxs) { say("Confirm the USDT approval in your wallet"); await this.send(tx); }
     say("Confirm the deposit in your wallet");
     return this.send(prep.depositTx);

@@ -8,6 +8,7 @@ import { download } from "../src/pool.ts";
 import { SimChain, SimRevert, type SimTx } from "../src/simchain.ts";
 import { Play } from "../src/play.ts";
 import { appearsIn, parseAmount, usd } from "../src/story.ts";
+import { Account, Refused } from "../src/wallet.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -176,4 +177,16 @@ test("the command-line round answers a mistyped amount with one line, not a stac
   const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/round.ts", "abc", "5"], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" });
   assert.equal(r.status, 1);
   assert.equal(r.stderr.trim(), "round failed: Enter a plain number, like 5 or 12.50");
+});
+
+test("a deposit the router prices above the wallet's USDT stops before any approval", async () => {
+  const sent: unknown[] = [];
+  const stub = Object.assign(Object.create(Account.prototype), {
+    signature: "0x01", provider: { request: async () => "0x01" }, circuits: { preload: async () => {} },
+    funds: async () => ({ usdt: 10n * 10n ** 18n, bnb: 1n }), cost: async () => 10n * 10n ** 18n,
+    needGas: async () => {}, register: async () => {}, send: async (tx: unknown) => { sent.push(tx); return "0x"; },
+    session: { yield: { deposit: { prepareYieldDeposit: async () => ({ underlyingNeeded: 10n * 10n ** 18n + 1n, approvalTxs: [{}], depositTx: {} }) } } },
+  });
+  await assert.rejects(stub.save(10n ** 19n, () => {}), (e) => e instanceof Refused && /router asks 10\.01 USDT.*holds 10\. No USDT/.test(e.message));
+  assert.equal(sent.length, 0);
 });

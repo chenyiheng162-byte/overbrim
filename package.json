@@ -16,6 +16,9 @@
     "newcomer-check": "tsx scripts/newcomer-check.ts",
     "record": "tsx scripts/record.ts"
   },
+  "overrides": {
+    "ws@>=8.0.0 <8.23.0": "^8.23.0"
+  },
   "dependencies": {
     "@0xbow/privacy-pools-v2-sdk": "1.1.0",
     "@noble/curves": "2.0.1",
@@ -29,6 +32,6 @@
     "playwright-core": "1.57.0",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
-    "vite": "7.2.6"
+    "vite": "7.3.8"
   }
 }

@@ -17,7 +17,8 @@
     "record": "tsx scripts/record.ts"
   },
   "overrides": {
-    "ws": "^8.23.0"
+    "ws": "^8.23.0",
+    "underscore": "^1.13.8"
   },
   "dependencies": {
     "@0xbow/privacy-pools-v2-sdk": "1.1.0",

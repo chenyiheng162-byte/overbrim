@@ -15,7 +15,7 @@ A club, a small DAO or an open-source project often keeps a reserve and pays a h
 The page has three parts:
 
 - **The rule, by hand.** Steps 1 and 2. This is arithmetic: the app's own rule at the real exchange rate, moved forward at the last 30 days' rate. Once the page loads, Pay, Wait and the saved run need no further download. The hands-on demo makes no proof and sends no transaction.
-- **A demo on the real contracts.** It runs 0xbow's official v2 contracts at the pool's BNB Chain snapshot block through a public node's `eth_simulateV1`. The page reuses the snapshot for up to ten minutes. The proofs are real and made in your browser. The money is not, and nothing is broadcast.
+- **A demo on the real contracts.** It runs 0xbow's official v2 contracts at the pool's BNB Chain snapshot block through a public node's `eth_simulateV1`. The page reuses the snapshot for up to ten minutes. The proofs are real and made in your browser. The money is not, and nothing is broadcast. The video was recorded before this changed: the page in it says it runs on the current state, and its deposit counts are the ones of that day.
 - **The app, with your own wallet and real money.** It uses 0xbow's own screening service and relayer.
 
 > **We have not moved real money with it.** The wallet part is tested only against a simulated chain (see [Tests](#tests)). Start with the smallest size, about 10 USDT. Unofficial, not affiliated with 0xbow.

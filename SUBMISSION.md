@@ -2,7 +2,7 @@
 
 **One line:** Pay bills from the interest. Keep the savings whole and the payment private.
 
-**Links:** [code](https://github.com/chenyiheng162-byte/overbrim) · [app](https://chenyiheng162-byte.github.io/overbrim/) · [video, 80 seconds, captions only](https://chenyiheng162-byte.github.io/overbrim/overbrim-demo.mp4)
+**Links:** [code](https://github.com/chenyiheng162-byte/overbrim) · [app](https://chenyiheng162-byte.github.io/overbrim/) · [video, 80 seconds, captions only](https://chenyiheng162-byte.github.io/overbrim/overbrim-demo.mp4) (recorded before the contract demo was pinned to the pool's snapshot block: the page in it says it runs on the current state)
 
 **Try it, no wallet.** You are the saver. Press *Pay the bill*: refused, there is no interest yet. Press *Wait* (the button says how many days the interest needs at the last 30 days' rate), then pay again: paid, savings whole. That takes seconds and is arithmetic: the app's own rule at the real exchange rate. Then press *Run it, no wallet* to put the same bill through 0xbow's real contracts with real proofs, simulated (about 47 MB, half a minute to several minutes), or *Show a saved run*, which opens at once.
 
